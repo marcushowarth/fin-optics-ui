@@ -87,7 +87,14 @@ function columnLabel(start: string, granularity: Granularity): string {
   if (granularity === 'decade') return `${y}s`
   if (granularity === 'quarter') return `Q${Math.floor((m - 1) / 3) + 1} ${y}`
   const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  return `${MONTH_LABELS[m - 1]} ${y}`
+  const monthLabel = MONTH_LABELS[m - 1]
+  // A bare month label ("May") fits a 34px column; "May 2029" doesn't —
+  // every column overflowing and bleeding into its neighbour was the bug
+  // (Marcus, 2026-08-27). Year context only at calendar quarter
+  // boundaries (Jan/Apr/Jul/Oct), 2-digit: enough to stay oriented while
+  // scrolling without crowding every column. Bump the modulus to 6 for a
+  // sparser twice-yearly marker if quarterly still feels busy.
+  return (m - 1) % 3 === 0 ? `${monthLabel} '${String(y).slice(-2)}` : monthLabel
 }
 
 export interface TimelineColumn {

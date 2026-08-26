@@ -51,11 +51,14 @@ describe('columnLabel (via buildColumns)', () => {
 })
 
 describe('buildColumns', () => {
-  it('produces one column per month at month granularity', () => {
+  it('produces one column per month at month granularity, with the year only at quarter boundaries', () => {
+    // A bare month label fits a 34px column; "May 2029" doesn't (every
+    // column overflowing into its neighbour was the actual bug reported
+    // live, 2026-08-27) — year context only at Jan/Apr/Jul/Oct, 2-digit.
     const cols = buildColumns('2026-01', '2026-06', 'month')
     expect(cols).toHaveLength(6)
     expect(cols.every(c => c.months === 1)).toBe(true)
-    expect(cols.map(c => c.label)).toEqual(['Jan 2026', 'Feb 2026', 'Mar 2026', 'Apr 2026', 'May 2026', 'Jun 2026'])
+    expect(cols.map(c => c.label)).toEqual(["Jan '26", 'Feb', 'Mar', "Apr '26", 'May', 'Jun'])
   })
 
   it('produces calendar-aligned quarters spanning a full year', () => {

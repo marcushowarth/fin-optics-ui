@@ -21,10 +21,16 @@ export interface AssetItem extends FinancialItemBase {
 
 // Breakdown of an investment by tranche (the class used by 3c later). Set by
 // the holdings import; shown only, it does not change the projection.
+export interface TrancheHolding {
+  name: string
+  value: number
+}
+
 export interface TrancheBreakdown {
   name: string
   value: number
   share: number
+  holdings: TrancheHolding[]
 }
 
 export interface InvestmentItem extends FinancialItemBase {

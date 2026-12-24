@@ -1,4 +1,4 @@
-import type { FinancialItem, InvestmentItem } from '../types'
+import type { FinancialItem, InvestmentItem, TrancheBreakdown } from '../types'
 
 // Reads holdings pasted from a spreadsheet (tab-separated) or loaded from a
 // CSV file. Pure functions, no I/O.
@@ -52,7 +52,6 @@ export function parseAmount(raw: string): number | null {
 export interface ColumnMap { tranche: number; name: number; value: number }
 export interface Holding { tranche: string; name: string; value: number }
 export interface ImportError { line: number; reason: string }
-export interface Tranche { name: string; value: number; share: number }
 
 // Lines in errors are 1-based positions in the pasted text. Rows with no
 // tranche or no value (theme headers, blanks) are skipped, not errors.
@@ -72,14 +71,15 @@ export function extractHoldings(rows: string[][], map: ColumnMap, firstRow = 0) 
   return { holdings, errors }
 }
 
-export function groupTranches(holdings: Holding[]): { tranches: Tranche[]; total: number } {
-  const sums = new Map<string, number>()
+export function groupTranches(holdings: Holding[]): { tranches: TrancheBreakdown[]; total: number } {
+  const held = new Map<string, { name: string; value: number }[]>()
   for (const h of holdings) {
     if (h.value <= 0) continue
-    sums.set(h.tranche, (sums.get(h.tranche) ?? 0) + h.value)
+    held.set(h.tranche, [...(held.get(h.tranche) ?? []), { name: h.name, value: h.value }])
   }
-  const total = [...sums.values()].reduce((a, b) => a + b, 0)
-  const tranches = [...sums].map(([name, value]) => ({ name, value, share: value / total }))
+  const sums = [...held].map(([name, hs]) => ({ name, hs, value: hs.reduce((a, h) => a + h.value, 0) }))
+  const total = sums.reduce((a, t) => a + t.value, 0)
+  const tranches = sums.map(t => ({ name: t.name, value: t.value, share: t.value / total, holdings: t.hs }))
   return { tranches, total }
 }
 
@@ -113,3 +113,24 @@ export function applyHoldingsImport(
   const updated: InvestmentItem = { ...(items[index] as InvestmentItem), startValue: total, tranches, description }
   return items.map((it, i) => (i === index ? updated : it))
 }
+
+const cell = (v: string | number) => {
+  const t = String(v)
+  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
+}
+
+// One row per held holding, so re-importing the file rebuilds the item.
+export function holdingsToCsv(item: InvestmentItem): string {
+  const rows = (item.tranches ?? []).flatMap(t => t.holdings.map(h => [t.name, h.name, h.value]))
+  return ['Tranche,Name,Value', ...rows.map(r => r.map(cell).join(','))].join('\n') + '\n'
+}
+
+// Illustrative only: made-up amounts, not advice.
+export const EXAMPLE_HOLDINGS_CSV = `Tranche,Name,Value
+UK,BP,4000
+UK,Rolls-Royce Holdings,6000
+US,Apple,5000
+US,Alphabet,5000
+Passive,Vanguard LifeStrategy 80% Equity Fund A Acc,30000
+Active,Scottish Mortgage Investment Trust,10000
+`

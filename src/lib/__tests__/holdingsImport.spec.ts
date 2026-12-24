@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseTable, parseAmount, extractHoldings, groupTranches, describeHoldings, applyHoldingsImport } from '../holdingsImport'
+import { parseTable, parseAmount, extractHoldings, groupTranches, describeHoldings, applyHoldingsImport, holdingsToCsv, EXAMPLE_HOLDINGS_CSV } from '../holdingsImport'
 
 describe('parseTable', () => {
   it('reads tab-separated and comma-separated text to the same rows', () => {
@@ -157,5 +157,36 @@ describe('applyHoldingsImport', () => {
   it('survives a plan JSON round trip with its tranches', () => {
     const out = applyHoldingsImport([], holdings, opts)
     expect(JSON.parse(JSON.stringify(out))).toEqual(out)
+  })
+})
+
+
+describe('holdingsToCsv', () => {
+  const holdings = [
+    { tranche: 'UK', name: 'BP', value: 1000 },
+    { tranche: 'US', name: 'Acme, Inc "A"', value: 2500.5 },
+    { tranche: 'UK', name: 'Unheld', value: 0 },
+  ]
+
+  it('writes Tranche, Name, Value rows with quoting, holdings kept under their tranche', () => {
+    const [item] = applyHoldingsImport([], holdings, { wrapper: 'ISA', start: '2027-01', annualGrowthRate: 0.04 }) as InvestmentItem[]
+    expect(holdingsToCsv(item)).toBe(
+      'Tranche,Name,Value\nUK,BP,1000\nUS,"Acme, Inc ""A""",2500.5\n',
+    )
+  })
+
+  it('round trips: export then import gives the same item', () => {
+    const opts = { wrapper: 'ISA', start: '2027-01', annualGrowthRate: 0.04 }
+    const [item] = applyHoldingsImport([], holdings, opts) as InvestmentItem[]
+    const rows = parseTable(holdingsToCsv(item))
+    const again = extractHoldings(rows, { tranche: 0, name: 1, value: 2 }, 1)
+    expect(again.errors).toEqual([])
+    expect(applyHoldingsImport([], again.holdings, opts)).toEqual([item])
+  })
+
+  it('has an example that imports cleanly into four tranches', () => {
+    const r = extractHoldings(parseTable(EXAMPLE_HOLDINGS_CSV), { tranche: 0, name: 1, value: 2 }, 1)
+    expect(r.errors).toEqual([])
+    expect(groupTranches(r.holdings).tranches.map(t => t.name)).toEqual(['UK', 'US', 'Passive', 'Active'])
   })
 })

@@ -1,3 +1,5 @@
+import type { FinancialItem, InvestmentItem } from '../types'
+
 // Reads holdings pasted from a spreadsheet (tab-separated) or loaded from a
 // CSV file. Pure functions, no I/O.
 
@@ -88,4 +90,26 @@ export function describeHoldings(holdings: Holding[]): string {
     names.set(h.tranche, [...(names.get(h.tranche) ?? []), h.name])
   }
   return [...names].map(([t, n]) => `${t}: ${n.join(', ')}`).join('\n')
+}
+
+export interface ImportOptions { wrapper: string; start: string; annualGrowthRate: number }
+
+// Creates the investment for a wrapper, or updates the investment of that name:
+// value, tranches and description change; growth, contribution, timing and
+// drawdown are kept. start and annualGrowthRate apply only to a new item.
+export function applyHoldingsImport(
+  items: FinancialItem[], holdings: Holding[], opts: ImportOptions,
+): FinancialItem[] {
+  const { tranches, total } = groupTranches(holdings)
+  const description = describeHoldings(holdings)
+  const index = items.findIndex(i => i.type === 'investment' && i.name === opts.wrapper)
+  if (index === -1) {
+    const created: InvestmentItem = {
+      type: 'investment', name: opts.wrapper, description,
+      start: opts.start, startValue: total, annualGrowthRate: opts.annualGrowthRate, tranches,
+    }
+    return [...items, created]
+  }
+  const updated: InvestmentItem = { ...(items[index] as InvestmentItem), startValue: total, tranches, description }
+  return items.map((it, i) => (i === index ? updated : it))
 }

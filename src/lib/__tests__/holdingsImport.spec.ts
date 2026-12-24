@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseTable, parseAmount, extractHoldings, groupTranches, describeHoldings } from '../holdingsImport'
+import { parseTable, parseAmount, extractHoldings, groupTranches, describeHoldings, applyHoldingsImport } from '../holdingsImport'
 
 describe('parseTable', () => {
   it('reads tab-separated and comma-separated text to the same rows', () => {
@@ -107,5 +107,55 @@ describe('describeHoldings', () => {
       { tranche: 'Gold', name: 'Unheld', value: 0 },
     ])
     expect(text).toBe('Bond: Gilt A, Gilt B\nGold: Bar')
+  })
+})
+
+import type { FinancialItem, InvestmentItem } from '../../types'
+
+describe('applyHoldingsImport', () => {
+  const holdings = [
+    { tranche: 'Bond', name: 'Gilt A', value: 100 },
+    { tranche: 'Gold', name: 'Bar', value: 300 },
+  ]
+  const opts = { wrapper: 'ISA', start: '2027-01', annualGrowthRate: 0.04 }
+
+  it('creates a new investment named for the wrapper', () => {
+    const out = applyHoldingsImport([], holdings, opts)
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({
+      type: 'investment', name: 'ISA', start: '2027-01', startValue: 400, annualGrowthRate: 0.04,
+      description: 'Bond: Gilt A\nGold: Bar',
+      tranches: [{ name: 'Bond', value: 100, share: 0.25 }, { name: 'Gold', value: 300, share: 0.75 }],
+    })
+  })
+
+  it('updates value, tranches and description of the same-named investment and keeps its settings', () => {
+    const existing: InvestmentItem = {
+      type: 'investment', name: 'ISA', description: 'old', start: '2026-06', startValue: 1,
+      annualGrowthRate: 0.07, monthlyContribution: 50, contributionStart: '2027-02',
+      drawdownStart: '2031-01', monthlyDrawdown: 900, drawdownGrowthRate: 0.02,
+    }
+    const other: FinancialItem = { type: 'asset', name: 'House', description: '', start: '2026-01', startValue: 5, annualGrowthRate: 0.03 }
+    const out = applyHoldingsImport([other, existing], holdings, opts)
+    expect(out).toHaveLength(2)
+    expect(out[0]).toBe(other)
+    expect(out[1]).toMatchObject({
+      name: 'ISA', startValue: 400, start: '2026-06', annualGrowthRate: 0.07,
+      monthlyContribution: 50, contributionStart: '2027-02', drawdownStart: '2031-01',
+      monthlyDrawdown: 900, drawdownGrowthRate: 0.02, description: 'Bond: Gilt A\nGold: Bar',
+    })
+    expect((out[1] as InvestmentItem).tranches).toHaveLength(2)
+  })
+
+  it('does not touch a non-investment item of the same name', () => {
+    const asset: FinancialItem = { type: 'asset', name: 'ISA', description: '', start: '2026-01', startValue: 5, annualGrowthRate: 0.03 }
+    const out = applyHoldingsImport([asset], holdings, opts)
+    expect(out).toHaveLength(2)
+    expect(out[0]).toBe(asset)
+  })
+
+  it('survives a plan JSON round trip with its tranches', () => {
+    const out = applyHoldingsImport([], holdings, opts)
+    expect(JSON.parse(JSON.stringify(out))).toEqual(out)
   })
 })

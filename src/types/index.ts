@@ -19,6 +19,14 @@ export interface AssetItem extends FinancialItemBase {
   saleDate?: string
 }
 
+// Breakdown of an investment by tranche (the class used by 3c later). Set by
+// the holdings import; shown only, it does not change the projection.
+export interface TrancheBreakdown {
+  name: string
+  value: number
+  share: number
+}
+
 export interface InvestmentItem extends FinancialItemBase {
   type: 'investment'
   start: string
@@ -31,6 +39,7 @@ export interface InvestmentItem extends FinancialItemBase {
   drawdownStart?: string
   monthlyDrawdown?: number
   drawdownGrowthRate?: number
+  tranches?: TrancheBreakdown[]
 }
 
 export interface IncomeItem extends FinancialItemBase {

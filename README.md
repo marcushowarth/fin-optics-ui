@@ -27,6 +27,12 @@ calculation engine.
 - **Import / export** — save the whole plan (items + scenarios + dates) to a JSON
   file and load it back, so you can keep plan A vs B, share, or version a plan in
   git
+- **Import / export holdings** — paste rows from a planning sheet (or load a CSV
+  with `Tranche, Name, Value`) to create or update one investment per wrapper
+  (e.g. ISA, SIPP). Holdings group into tranches, stored on the item as a
+  breakdown (shown, not yet used in the projection). Re-import updates value,
+  tranches and description and keeps growth, contribution and drawdown. Export
+  Holdings writes the same CSV back
 
 ## Stack
 

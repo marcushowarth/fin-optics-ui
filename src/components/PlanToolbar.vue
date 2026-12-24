@@ -1,10 +1,29 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useProjectionStore } from '../stores/projection'
+import HoldingsImportWizard from './HoldingsImportWizard.vue'
+import { holdingsToCsv } from '../lib/holdingsImport'
+import type { InvestmentItem } from '../types'
 
 const store = useProjectionStore()
 const fileInput = ref<HTMLInputElement | null>(null)
 const importError = ref<string | null>(null)
+const wizardOpen = ref(false)
+
+const withHoldings = computed(() =>
+  store.items.filter((i): i is InvestmentItem => i.type === 'investment' && !!i.tranches?.length))
+
+function exportHoldings() {
+  const stamp = new Date().toISOString().slice(0, 10)
+  for (const item of withHoldings.value) {
+    const url = URL.createObjectURL(new Blob([holdingsToCsv(item)], { type: 'text/csv' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `fin-optics-holdings-${item.name.replace(/[^\w-]+/g, '_')}-${stamp}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+}
 
 function exportPlan() {
   const blob = new Blob([store.exportPlan()], { type: 'application/json' })
@@ -40,6 +59,8 @@ async function onFileChange(e: Event) {
   <div class="plan-toolbar">
     <button class="plan-btn" :disabled="store.items.length === 0" @click="exportPlan">Export Plan</button>
     <button class="plan-btn" @click="triggerImport">Import Plan</button>
+    <button class="plan-btn" @click="wizardOpen = true">Import Holdings</button>
+    <button class="plan-btn" :disabled="withHoldings.length === 0" @click="exportHoldings">Export Holdings</button>
     <input
       ref="fileInput"
       type="file"
@@ -48,6 +69,11 @@ async function onFileChange(e: Event) {
       @change="onFileChange"
     />
     <span v-if="importError" class="import-error">{{ importError }}</span>
+    <Teleport v-if="wizardOpen" to="body">
+      <div class="modal-backdrop" @click.self="wizardOpen = false">
+        <HoldingsImportWizard @close="wizardOpen = false" />
+      </div>
+    </Teleport>
   </div>
 </template>
 

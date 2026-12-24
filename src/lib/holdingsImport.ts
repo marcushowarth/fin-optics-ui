@@ -1,4 +1,4 @@
-import type { FinancialItem, InvestmentItem, TrancheBreakdown } from '../types'
+import type { FinancialItem, InvestmentItem, TrancheHolding } from '../types'
 
 // Reads holdings pasted from a spreadsheet (tab-separated) or loaded from a
 // CSV file. Pure functions, no I/O.
@@ -52,6 +52,7 @@ export function parseAmount(raw: string): number | null {
 export interface ColumnMap { tranche: number; name: number; value: number }
 export interface Holding { tranche: string; name: string; value: number }
 export interface ImportError { line: number; reason: string }
+export interface Tranche { name: string; value: number; share: number; holdings: TrancheHolding[] }
 
 // Lines in errors are 1-based positions in the pasted text. Rows with no
 // tranche or no value (theme headers, blanks) are skipped, not errors.
@@ -71,8 +72,8 @@ export function extractHoldings(rows: string[][], map: ColumnMap, firstRow = 0) 
   return { holdings, errors }
 }
 
-export function groupTranches(holdings: Holding[]): { tranches: TrancheBreakdown[]; total: number } {
-  const held = new Map<string, { name: string; value: number }[]>()
+export function groupTranches(holdings: Holding[]): { tranches: Tranche[]; total: number } {
+  const held = new Map<string, TrancheHolding[]>()
   for (const h of holdings) {
     if (h.value <= 0) continue
     held.set(h.tranche, [...(held.get(h.tranche) ?? []), { name: h.name, value: h.value }])
@@ -83,35 +84,45 @@ export function groupTranches(holdings: Holding[]): { tranches: TrancheBreakdown
   return { tranches, total }
 }
 
-export function describeHoldings(holdings: Holding[]): string {
-  const names = new Map<string, string[]>()
-  for (const h of holdings) {
-    if (h.value <= 0) continue
-    names.set(h.tranche, [...(names.get(h.tranche) ?? []), h.name])
-  }
-  return [...names].map(([t, n]) => `${t}: ${n.join(', ')}`).join('\n')
-}
-
 export interface ImportOptions { wrapper: string; start: string; annualGrowthRate: number }
 
-// Creates the investment for a wrapper, or updates the investment of that name:
-// value, tranches and description change; growth, contribution, timing and
-// drawdown are kept. start and annualGrowthRate apply only to a new item.
+const isTrancheOf = (i: FinancialItem, wrapper: string, tranche: string): i is InvestmentItem =>
+  i.type === 'investment' && i.wrapper === wrapper && i.tranche === tranche
+
+// One investment per tranche. An existing investment for the same wrapper and
+// tranche (found by those tags, so renaming it is fine) gets the new value and
+// holdings and keeps its growth, contribution, timing and drawdown. start and
+// annualGrowthRate apply only to a new one.
 export function applyHoldingsImport(
   items: FinancialItem[], holdings: Holding[], opts: ImportOptions,
 ): FinancialItem[] {
-  const { tranches, total } = groupTranches(holdings)
-  const description = describeHoldings(holdings)
-  const index = items.findIndex(i => i.type === 'investment' && i.name === opts.wrapper)
-  if (index === -1) {
-    const created: InvestmentItem = {
-      type: 'investment', name: opts.wrapper, description,
-      start: opts.start, startValue: total, annualGrowthRate: opts.annualGrowthRate, tranches,
+  let out = items
+  for (const t of groupTranches(holdings).tranches) {
+    const description = t.holdings.map(h => h.name).join(', ')
+    const index = out.findIndex(i => isTrancheOf(i, opts.wrapper, t.name))
+    if (index === -1) {
+      const created: InvestmentItem = {
+        type: 'investment', name: `${opts.wrapper} ${t.name}`, description,
+        start: opts.start, startValue: t.value, annualGrowthRate: opts.annualGrowthRate,
+        wrapper: opts.wrapper, tranche: t.name, holdings: t.holdings,
+      }
+      out = [...out, created]
+    } else {
+      const updated: InvestmentItem = { ...(out[index] as InvestmentItem), startValue: t.value, holdings: t.holdings, description }
+      out = out.map((it, i) => (i === index ? updated : it))
     }
-    return [...items, created]
   }
-  const updated: InvestmentItem = { ...(items[index] as InvestmentItem), startValue: total, tranches, description }
-  return items.map((it, i) => (i === index ? updated : it))
+  return out
+}
+
+// Tranches of this wrapper already on the plan that the import doesn't contain.
+// They are left as they are; the wizard says so.
+export function staleTranches(items: FinancialItem[], holdings: Holding[], wrapper: string): string[] {
+  const present = new Set(groupTranches(holdings).tranches.map(t => t.name))
+  return items
+    .filter((i): i is InvestmentItem => i.type === 'investment' && i.wrapper === wrapper && !!i.tranche)
+    .map(i => i.tranche as string)
+    .filter(t => !present.has(t))
 }
 
 const cell = (v: string | number) => {
@@ -119,9 +130,12 @@ const cell = (v: string | number) => {
   return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
 }
 
-// One row per held holding, so re-importing the file rebuilds the item.
-export function holdingsToCsv(item: InvestmentItem): string {
-  const rows = (item.tranches ?? []).flatMap(t => t.holdings.map(h => [t.name, h.name, h.value]))
+// One row per held holding of the wrapper's investments, so re-importing the
+// file rebuilds them.
+export function holdingsToCsv(items: FinancialItem[], wrapper: string): string {
+  const rows = items
+    .filter((i): i is InvestmentItem => i.type === 'investment' && i.wrapper === wrapper)
+    .flatMap(i => (i.holdings ?? []).map(h => [i.tranche ?? i.name, h.name, h.value]))
   return ['Tranche,Name,Value', ...rows.map(r => r.map(cell).join(','))].join('\n') + '\n'
 }
 

@@ -19,18 +19,11 @@ export interface AssetItem extends FinancialItemBase {
   saleDate?: string
 }
 
-// Breakdown of an investment by tranche (the class used by 3c later). Set by
-// the holdings import; shown only, it does not change the projection.
+// A holding inside an investment imported from a sheet. The investment's value
+// is the sum; the holdings are kept so the sheet can be exported again.
 export interface TrancheHolding {
   name: string
   value: number
-}
-
-export interface TrancheBreakdown {
-  name: string
-  value: number
-  share: number
-  holdings: TrancheHolding[]
 }
 
 export interface InvestmentItem extends FinancialItemBase {
@@ -45,7 +38,11 @@ export interface InvestmentItem extends FinancialItemBase {
   drawdownStart?: string
   monthlyDrawdown?: number
   drawdownGrowthRate?: number
-  tranches?: TrancheBreakdown[]
+  // Set by the holdings import: the wrapper (ISA, SIPP) and tranche this
+  // investment came from, and its holdings.
+  wrapper?: string
+  tranche?: string
+  holdings?: TrancheHolding[]
 }
 
 export interface IncomeItem extends FinancialItemBase {

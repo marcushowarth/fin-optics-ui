@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import MonthPicker from './MonthPicker.vue'
 import { useProjectionStore } from '../stores/projection'
 import {
-  EXAMPLE_HOLDINGS_CSV, applyHoldingsImport, extractHoldings, groupTranches, parseTable,
+  EXAMPLE_HOLDINGS_CSV, applyHoldingsImport, extractHoldings, groupTranches, parseTable, staleTranches,
 } from '../lib/holdingsImport'
 import { formatCurrency as fmtGBP } from '../format'
 
@@ -50,16 +50,24 @@ const extracted = computed(() =>
 const grouped = computed(() => groupTranches(extracted.value.holdings))
 
 const wrapper = ref('ISA')
-const existing = computed(() => store.items.find(i => i.type === 'investment' && i.name === wrapper.value.trim()))
-const investmentNames = computed(() => store.items.filter(i => i.type === 'investment').map(i => i.name))
+const wrapperName = computed(() => wrapper.value.trim())
+const wrapperNames = computed(() => [...new Set(
+  store.items.flatMap(i => (i.type === 'investment' && i.wrapper ? [i.wrapper] : [])),
+)])
+const existingTranches = computed(() => new Set(
+  store.items.flatMap(i => (i.type === 'investment' && i.wrapper === wrapperName.value && i.tranche ? [i.tranche] : [])),
+))
+const updating = computed(() => grouped.value.tranches.filter(t => existingTranches.value.has(t.name)).length)
+const creating = computed(() => grouped.value.tranches.length - updating.value)
+const stale = computed(() => staleTranches(store.items, extracted.value.holdings, wrapperName.value))
 const start = ref(store.from)
 const growthPct = ref<number | ''>('')
 
 const canImport = computed(() =>
-  wrapper.value.trim() !== '' &&
+  wrapperName.value !== '' &&
   grouped.value.tranches.length > 0 &&
   extracted.value.errors.length === 0 &&
-  (!!existing.value || (!!start.value && growthPct.value !== '')),
+  (creating.value === 0 || (!!start.value && growthPct.value !== '')),
 )
 
 async function onFile(e: Event) {
@@ -71,7 +79,7 @@ async function onFile(e: Event) {
 
 function runImport() {
   store.items = applyHoldingsImport(store.items, extracted.value.holdings, {
-    wrapper: wrapper.value.trim(),
+    wrapper: wrapperName.value,
     start: start.value,
     annualGrowthRate: growthPct.value === '' ? 0 : +growthPct.value / 100,
   })
@@ -85,8 +93,9 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`
   <div class="wizard" role="dialog" aria-label="Import holdings" @keydown.esc="emit('close')">
     <h2>Import holdings</h2>
     <p class="hint">
-      Paste rows copied from your planning sheet, or load a CSV file. One import fills one investment
-      (for example ISA or SIPP). Each tranche is summed from its holdings.
+      Paste rows copied from your planning sheet, or load a CSV file. One import covers one wrapper
+      (for example ISA or SIPP). Each tranche becomes its own investment, valued as the sum of its holdings,
+      with the holding names as its description.
     </p>
 
     <div class="row">
@@ -127,24 +136,28 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`
       </table>
 
       <div class="grid">
-        <label>Investment name
-          <input v-model="wrapper" list="wizard-investments" />
-          <datalist id="wizard-investments"><option v-for="n in investmentNames" :key="n" :value="n" /></datalist>
+        <label>Wrapper
+          <input v-model="wrapper" list="wizard-wrappers" />
+          <datalist id="wizard-wrappers"><option v-for="n in wrapperNames" :key="n" :value="n" /></datalist>
         </label>
-        <template v-if="existing">
-          <p class="hint wide">Updates the existing investment: value, tranches and description change; growth, contribution and drawdown stay.</p>
+        <p class="hint">
+          Creates {{ creating }} and updates {{ updating }} investment{{ creating + updating === 1 ? '' : 's' }}.
+          Updates change value and description only; growth, contribution and drawdown stay.
+        </p>
+        <template v-if="creating > 0">
+          <label>Start for new investments <MonthPicker v-model="start" :required="true" /></label>
+          <label>Annual growth (%) for new investments <input v-model.number="growthPct" type="number" step="0.1" /></label>
         </template>
-        <template v-else>
-          <label>Start <MonthPicker v-model="start" :required="true" /></label>
-          <label>Annual growth (%) <input v-model.number="growthPct" type="number" step="0.1" /></label>
-        </template>
+        <p v-if="stale.length" class="hint wide">
+          Not in this import, left as they are: {{ stale.join(', ') }}.
+        </p>
       </div>
     </template>
 
     <div class="row actions end">
       <button class="plan-btn" type="button" @click="emit('close')">Cancel</button>
       <button class="plan-btn primary" type="button" :disabled="!canImport" @click="runImport">
-        {{ existing ? 'Update investment' : 'Create investment' }}
+        Import {{ grouped.tranches.length }} tranche{{ grouped.tranches.length === 1 ? '' : 's' }}
       </button>
     </div>
   </div>

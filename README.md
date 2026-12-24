@@ -28,11 +28,12 @@ calculation engine.
   file and load it back, so you can keep plan A vs B, share, or version a plan in
   git
 - **Import / export holdings** — paste rows from a planning sheet (or load a CSV
-  with `Tranche, Name, Value`) to create or update one investment per wrapper
-  (e.g. ISA, SIPP). Holdings group into tranches, stored on the item as a
-  breakdown (shown, not yet used in the projection). Re-import updates value,
-  tranches and description and keeps growth, contribution and drawdown. Export
-  Holdings writes the same CSV back
+  with `Tranche, Name, Value`) for one wrapper (e.g. ISA, SIPP). Each tranche
+  becomes its own investment: value is the sum of its holdings, the holding names
+  are its description, and each gets its own growth rate to play with. Re-import
+  matches by wrapper and tranche (renaming is fine), updates value, holdings and
+  description, and keeps growth, contribution and drawdown. Export Holdings writes
+  the same CSV back, one file per wrapper
 
 ## Stack
 

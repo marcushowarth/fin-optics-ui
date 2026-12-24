@@ -46,3 +46,46 @@ export function parseAmount(raw: string): number | null {
   const n = Number(digits)
   return negative ? -n : n
 }
+
+export interface ColumnMap { tranche: number; name: number; value: number }
+export interface Holding { tranche: string; name: string; value: number }
+export interface ImportError { line: number; reason: string }
+export interface Tranche { name: string; value: number; share: number }
+
+// Lines in errors are 1-based positions in the pasted text. Rows with no
+// tranche or no value (theme headers, blanks) are skipped, not errors.
+export function extractHoldings(rows: string[][], map: ColumnMap, firstRow = 0) {
+  const holdings: Holding[] = []
+  const errors: ImportError[] = []
+  for (let i = firstRow; i < rows.length; i++) {
+    const row = rows[i]
+    const tranche = (row[map.tranche] ?? '').trim()
+    const rawValue = (row[map.value] ?? '').trim()
+    if (tranche === '' || rawValue === '') continue
+    const value = parseAmount(rawValue)
+    if (value === null) { errors.push({ line: i + 1, reason: 'value is not a number' }); continue }
+    if (value < 0) { errors.push({ line: i + 1, reason: 'value is negative' }); continue }
+    holdings.push({ tranche, name: (row[map.name] ?? '').trim(), value })
+  }
+  return { holdings, errors }
+}
+
+export function groupTranches(holdings: Holding[]): { tranches: Tranche[]; total: number } {
+  const sums = new Map<string, number>()
+  for (const h of holdings) {
+    if (h.value <= 0) continue
+    sums.set(h.tranche, (sums.get(h.tranche) ?? 0) + h.value)
+  }
+  const total = [...sums.values()].reduce((a, b) => a + b, 0)
+  const tranches = [...sums].map(([name, value]) => ({ name, value, share: value / total }))
+  return { tranches, total }
+}
+
+export function describeHoldings(holdings: Holding[]): string {
+  const names = new Map<string, string[]>()
+  for (const h of holdings) {
+    if (h.value <= 0) continue
+    names.set(h.tranche, [...(names.get(h.tranche) ?? []), h.name])
+  }
+  return [...names].map(([t, n]) => `${t}: ${n.join(', ')}`).join('\n')
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseTable, parseAmount } from '../holdingsImport'
+import { parseTable, parseAmount, extractHoldings, groupTranches, describeHoldings } from '../holdingsImport'
 
 describe('parseTable', () => {
   it('reads tab-separated and comma-separated text to the same rows', () => {
@@ -36,5 +36,76 @@ describe('parseAmount', () => {
   it('returns null for text that is not an amount', () => {
     expect(parseAmount('PENDING')).toBeNull()
     expect(parseAmount('')).toBeNull()
+  })
+})
+
+
+const map = { tranche: 0, name: 1, value: 2 }
+
+describe('extractHoldings', () => {
+  it('reads columns by the mapping, not by position', () => {
+    const rows = [['x', '10', 'Bond', 'Gilt A']]
+    const r = extractHoldings(rows, { tranche: 2, name: 3, value: 1 })
+    expect(r.holdings).toEqual([{ tranche: 'Bond', name: 'Gilt A', value: 10 }])
+  })
+
+  it('skips rows with no tranche or no value, and starts at firstRow', () => {
+    const rows = [
+      ['Tranche', 'Name', 'Value'],
+      ['', 'THEME HEADER', ''],
+      ['Bond', 'Gilt A', ''],
+      ['', 'Orphan', '5'],
+      ['Bond', 'Gilt B', '100'],
+    ]
+    const r = extractHoldings(rows, map, 1)
+    expect(r.holdings).toEqual([{ tranche: 'Bond', name: 'Gilt B', value: 100 }])
+    expect(r.errors).toEqual([])
+  })
+
+  it('reports an unreadable or negative value by line without the row contents', () => {
+    const rows = [['Bond', 'Gilt A', 'PENDING'], ['Gold', 'Bar', '(5)']]
+    const r = extractHoldings(rows, map)
+    expect(r.errors).toEqual([
+      { line: 1, reason: 'value is not a number' },
+      { line: 2, reason: 'value is negative' },
+    ])
+    expect(JSON.stringify(r.errors)).not.toMatch(/Gilt|Bar|PENDING/)
+  })
+})
+
+describe('groupTranches', () => {
+  const holdings = [
+    { tranche: 'Bond', name: 'Gilt A', value: 100 },
+    { tranche: 'Gold', name: 'Bar', value: 100 },
+    { tranche: 'Bond', name: 'Gilt B', value: 200 },
+    { tranche: 'Gold', name: 'Unheld', value: 0 },
+  ]
+
+  it('sums holdings by tranche, in first-seen order, dropping unheld ones', () => {
+    const g = groupTranches(holdings)
+    expect(g.tranches.map(t => [t.name, t.value])).toEqual([['Bond', 300], ['Gold', 100]])
+    expect(g.total).toBe(400)
+  })
+
+  it('gives shares that total 1', () => {
+    const g = groupTranches(holdings)
+    expect(g.tranches.map(t => t.share)).toEqual([0.75, 0.25])
+    expect(g.tranches.reduce((a, t) => a + t.share, 0)).toBeCloseTo(1)
+  })
+
+  it('handles nothing held', () => {
+    expect(groupTranches([])).toEqual({ tranches: [], total: 0 })
+  })
+})
+
+describe('describeHoldings', () => {
+  it('lists held holdings by name under their tranche, with no values', () => {
+    const text = describeHoldings([
+      { tranche: 'Bond', name: 'Gilt A', value: 100 },
+      { tranche: 'Gold', name: 'Bar', value: 50 },
+      { tranche: 'Bond', name: 'Gilt B', value: 200 },
+      { tranche: 'Gold', name: 'Unheld', value: 0 },
+    ])
+    expect(text).toBe('Bond: Gilt A, Gilt B\nGold: Bar')
   })
 })

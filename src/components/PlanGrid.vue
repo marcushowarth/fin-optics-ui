@@ -47,25 +47,15 @@ function onNumber(i: number, name: string | null, e: Event) {
 }
 
 // --- Groups: rows are a flattened tree (group header, its items, subgroups) ---
-const collapsed = ref(new Set<string>())
-const rows = computed(() => flattenRows(buildTree(store.groups, store.items), collapsed.value))
+const rows = computed(() => flattenRows(buildTree(store.groups, store.items), store.collapsedGroups))
 const indexOfItem = (item: FinancialItem) => store.items.findIndex(x => x.id === item.id)
 const indent = (depth: number) => ({ paddingLeft: `${depth * 1.1}rem` })
 
-function toggleGroup(id: string) {
-  const next = new Set(collapsed.value)
-  if (!next.delete(id)) next.add(id)
-  collapsed.value = next
-}
 function addTopGroup() {
   store.addGroup('New group')
 }
 function addSubgroup(id: string) {
-  if (store.addGroup('New group', id)) {
-    const next = new Set(collapsed.value)
-    next.delete(id)
-    collapsed.value = next
-  }
+  if (store.addGroup('New group', id) && store.collapsedGroups.has(id)) store.toggleGroupCollapsed(id)
 }
 function onGroupName(id: string, e: Event) {
   const name = (e.target as HTMLInputElement).value.trim()
@@ -179,7 +169,7 @@ onUnmounted(() => clearTimeout(hoverTimer))
           <tr v-if="row.kind === 'group'" class="group-row">
             <td></td>
             <td>
-              <button class="toggle" :aria-label="row.collapsed ? 'Expand group' : 'Collapse group'" @click="toggleGroup(row.group.id)">
+              <button class="toggle" :aria-label="row.collapsed ? 'Expand group' : 'Collapse group'" @click="store.toggleGroupCollapsed(row.group.id)">
                 {{ row.collapsed ? '▸' : '▾' }}
               </button>
             </td>

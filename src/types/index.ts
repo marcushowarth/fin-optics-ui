@@ -5,8 +5,19 @@ export interface ScenarioDefinition {
   annualRate: number
 }
 
+// A named parent for financial items. Groups nest (see lib/groups.ts for the
+// depth cap) and hold any mix of item types. Ids, not names, identify them.
+export interface ItemGroup {
+  id: string
+  name: string
+  parentId?: string
+}
+
 export interface FinancialItemBase {
+  // Stable identity: projection results are keyed by it, so two items may share a name.
+  id: string
   type: ItemType
+  groupId?: string
   name: string
   description: string
 }

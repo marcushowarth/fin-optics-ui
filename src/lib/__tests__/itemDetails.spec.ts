@@ -8,7 +8,7 @@ describe('itemDetails', () => {
   describe('AssetItem', () => {
     it('includes Sale Date and Description when set', () => {
       const item: AssetItem = {
-        type: 'asset', name: 'House', description: 'Family home',
+        type: 'asset', id: 'x', name: 'House', description: 'Family home',
         start: '2027-01', startValue: 300000, annualGrowthRate: 0.035, saleDate: '2035-06',
       }
       expect(itemDetails(item)).toEqual([
@@ -22,7 +22,7 @@ describe('itemDetails', () => {
 
     it('falls back to Ongoing and omits Description when unset', () => {
       const item: AssetItem = {
-        type: 'asset', name: 'House', description: '',
+        type: 'asset', id: 'x', name: 'House', description: '',
         start: '2027-01', startValue: 300000, annualGrowthRate: 0.02,
       }
       expect(itemDetails(item)).toEqual([
@@ -37,7 +37,7 @@ describe('itemDetails', () => {
   describe('InvestmentItem', () => {
     it('includes Drawdown Start, Monthly Drawdown and Description when set', () => {
       const item: InvestmentItem = {
-        type: 'investment', name: 'ISA', description: 'Stocks & shares',
+        type: 'investment', id: 'x', name: 'ISA', description: 'Stocks & shares',
         start: '2026-01', startValue: 50000, annualGrowthRate: 0.05,
         drawdownStart: '2045-01', monthlyDrawdown: 2000,
       }
@@ -53,7 +53,7 @@ describe('itemDetails', () => {
 
     it('omits Drawdown Start, Monthly Drawdown and Description when unset', () => {
       const item: InvestmentItem = {
-        type: 'investment', name: 'ISA', description: '',
+        type: 'investment', id: 'x', name: 'ISA', description: '',
         start: '2026-01', startValue: 50000, annualGrowthRate: 0.05,
       }
       expect(itemDetails(item)).toEqual([
@@ -65,7 +65,7 @@ describe('itemDetails', () => {
 
     it('includes Monthly Contribution, Contribution Growth Rate and Contribution End when set', () => {
       const item: InvestmentItem = {
-        type: 'investment', name: 'SIPP', description: '',
+        type: 'investment', id: 'x', name: 'SIPP', description: '',
         start: '2026-01', startValue: 50000, annualGrowthRate: 0.05,
         monthlyContribution: 500, contributionGrowthRate: 0.03, contributionEnd: '2040-12',
         drawdownStart: '2045-01', monthlyDrawdown: 2000,
@@ -84,7 +84,7 @@ describe('itemDetails', () => {
 
     it('includes Contribution Start and Drawdown Growth Rate when set', () => {
       const item: InvestmentItem = {
-        type: 'investment', name: 'SIPP', description: '',
+        type: 'investment', id: 'x', name: 'SIPP', description: '',
         start: '2020-01', startValue: 50000, annualGrowthRate: 0.05,
         contributionStart: '2022-06', monthlyContribution: 500, contributionGrowthRate: 0.03,
         drawdownStart: '2045-01', monthlyDrawdown: 2000, drawdownGrowthRate: 0.02,
@@ -106,7 +106,7 @@ describe('itemDetails', () => {
   describe('IncomeItem', () => {
     it('includes End and Description when set', () => {
       const item: IncomeItem = {
-        type: 'income', name: 'Salary', description: 'Main job',
+        type: 'income', id: 'x', name: 'Salary', description: 'Main job',
         start: '2026-01', end: '2050-01', monthlyAmount: 4000, annualGrowthRate: 0.03,
       }
       expect(itemDetails(item)).toEqual([
@@ -120,7 +120,7 @@ describe('itemDetails', () => {
 
     it('falls back to Ongoing and omits Description when unset', () => {
       const item: IncomeItem = {
-        type: 'income', name: 'Salary', description: '',
+        type: 'income', id: 'x', name: 'Salary', description: '',
         start: '2026-01', monthlyAmount: 4000, annualGrowthRate: 0.03,
       }
       expect(itemDetails(item)).toEqual([
@@ -135,7 +135,7 @@ describe('itemDetails', () => {
   describe('ExpenditureItem', () => {
     it('includes End and Description when set', () => {
       const item: ExpenditureItem = {
-        type: 'expenditure', name: 'Rent', description: 'Flat share',
+        type: 'expenditure', id: 'x', name: 'Rent', description: 'Flat share',
         start: '2026-01', end: '2030-01', monthlyAmount: 1500, annualGrowthRate: 0.02,
       }
       expect(itemDetails(item)).toEqual([
@@ -149,7 +149,7 @@ describe('itemDetails', () => {
 
     it('falls back to Ongoing and omits Description when unset', () => {
       const item: ExpenditureItem = {
-        type: 'expenditure', name: 'Rent', description: '',
+        type: 'expenditure', id: 'x', name: 'Rent', description: '',
         start: '2026-01', monthlyAmount: 1500, annualGrowthRate: 0.02,
       }
       expect(itemDetails(item)).toEqual([
@@ -164,7 +164,7 @@ describe('itemDetails', () => {
   describe('LiabilityItem', () => {
     it('includes Description when set', () => {
       const item: LiabilityItem = {
-        type: 'liability', name: 'Mortgage', description: 'Main residence',
+        type: 'liability', id: 'x', name: 'Mortgage', description: 'Main residence',
         start: '2026-01', balance: 200000, annualInterestRate: 0.04, monthlyRepayment: 1200,
       }
       expect(itemDetails(item)).toEqual([
@@ -178,7 +178,7 @@ describe('itemDetails', () => {
 
     it('omits Description when unset', () => {
       const item: LiabilityItem = {
-        type: 'liability', name: 'Mortgage', description: '',
+        type: 'liability', id: 'x', name: 'Mortgage', description: '',
         start: '2026-01', balance: 200000, annualInterestRate: 0.04, monthlyRepayment: 1200,
       }
       expect(itemDetails(item)).toEqual([
@@ -193,7 +193,7 @@ describe('itemDetails', () => {
   describe('FinancialEventItem', () => {
     it('shows Direction "In" and Description when set (positive amount)', () => {
       const item: FinancialEventItem = {
-        type: 'event', name: 'Inheritance', description: 'From grandparents',
+        type: 'event', id: 'x', name: 'Inheritance', description: 'From grandparents',
         date: '2028-06', amount: 20000,
       }
       expect(itemDetails(item)).toEqual([
@@ -206,7 +206,7 @@ describe('itemDetails', () => {
 
     it('shows Direction "Out" and omits Description when unset (negative amount)', () => {
       const item: FinancialEventItem = {
-        type: 'event', name: 'Wedding', description: '',
+        type: 'event', id: 'x', name: 'Wedding', description: '',
         date: '2028-06', amount: -20000,
       }
       expect(itemDetails(item)).toEqual([

@@ -76,7 +76,7 @@ describe('extractHoldings', () => {
 import type { FinancialItem, InvestmentItem } from '../../types'
 
 const inv = (o: Partial<InvestmentItem>): InvestmentItem => ({
-  type: 'investment', name: 'x', description: '', start: '2026-01', startValue: 1, annualGrowthRate: 0, ...o,
+  type: 'investment', id: 'x', name: 'x', description: '', start: '2026-01', startValue: 1, annualGrowthRate: 0, ...o,
 })
 
 describe('groupTranches', () => {
@@ -127,7 +127,7 @@ describe('applyHoldingsImport', () => {
       name: 'My bonds', description: 'old', start: '2026-06', annualGrowthRate: 0.07,
       monthlyContribution: 50, drawdownStart: '2031-01', monthlyDrawdown: 900, wrapper: 'ISA', tranche: 'Bond',
     })
-    const other: FinancialItem = { type: 'asset', name: 'House', description: '', start: '2026-01', startValue: 5, annualGrowthRate: 0.03 }
+    const other: FinancialItem = { type: 'asset', id: 'x', name: 'House', description: '', start: '2026-01', startValue: 5, annualGrowthRate: 0.03 }
     const out = applyHoldingsImport([other, existing], holdings, opts)
     expect(out).toHaveLength(3)
     expect(out[0]).toBe(other)

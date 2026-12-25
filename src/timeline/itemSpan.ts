@@ -72,7 +72,7 @@ export function computeItemSpan(
       break
     case 'liability':
     case 'investment': {
-      const inferred = inferredEndMonth(item.name, itemPositions)
+      const inferred = inferredEndMonth(item.id, itemPositions)
       if (inferred) {
         end = inferred
         endInferred = true

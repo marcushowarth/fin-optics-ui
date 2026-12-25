@@ -1,4 +1,5 @@
 import type { FinancialItem, InvestmentItem, TrancheHolding } from '../types'
+import { newId } from './groups'
 
 // Reads holdings pasted from a spreadsheet (tab-separated) or loaded from a
 // CSV file. Pure functions, no I/O.
@@ -102,7 +103,7 @@ export function applyHoldingsImport(
     const index = out.findIndex(i => isTrancheOf(i, opts.wrapper, t.name))
     if (index === -1) {
       const created: InvestmentItem = {
-        type: 'investment', name: `${opts.wrapper} ${t.name}`, description,
+        type: 'investment', id: newId(), name: `${opts.wrapper} ${t.name}`, description,
         start: opts.start, startValue: t.value, annualGrowthRate: opts.annualGrowthRate,
         wrapper: opts.wrapper, tranche: t.name,
       }

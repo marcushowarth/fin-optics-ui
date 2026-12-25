@@ -36,8 +36,8 @@ const cashSeries = computed(() => {
 const cashFlowItemSeries = computed(() => {
   const r = store.result
   if (!r) return []
-  return Object.entries(r.nominal.itemFlows).map(([name, values]) => ({
-    name,
+  return Object.entries(r.nominal.itemFlows).map(([id, values]) => ({
+    name: store.itemName(id),
     data: months.value.map(m => values[m] ?? null),
   }))
 })

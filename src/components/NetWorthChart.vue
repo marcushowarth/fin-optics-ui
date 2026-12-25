@@ -20,8 +20,8 @@ const netWorthSeries = computed(() => {
 const netWorthItemSeries = computed(() => {
   const r = store.result
   if (!r) return []
-  return Object.entries(r.nominal.itemPositions).map(([name, values]) => ({
-    name,
+  return Object.entries(r.nominal.itemPositions).map(([id, values]) => ({
+    name: store.itemName(id),
     data: months.value.map(m => values[m] ?? null),
   }))
 })

@@ -7,6 +7,7 @@ import type {
   IncomeItem, ExpenditureItem, LiabilityItem, FinancialEventItem, FinancialItem,
 } from '../types'
 import { STEP_LARGE, STEP_MEDIUM, STEP_SMALL } from '../lib/amountStep'
+import { newId } from '../lib/groups'
 
 const store = useProjectionStore()
 
@@ -233,7 +234,13 @@ function submit() {
   if (!isValid.value) return
   let item: FinancialItem
 
-  const base = { name: name.value.trim(), description: description.value.trim() }
+  const prev = store.editingIndex !== null ? store.items[store.editingIndex] : undefined
+  const base = {
+    id: prev?.id ?? newId(),
+    name: name.value.trim(),
+    description: description.value.trim(),
+    ...(prev?.groupId ? { groupId: prev.groupId } : {}),
+  }
 
   switch (type.value) {
     case 'asset': {
@@ -252,7 +259,6 @@ function submit() {
       if (monthlyDrawdown.value !== '') inv.monthlyDrawdown = +monthlyDrawdown.value
       if (drawdownGrowthRate.value !== '') inv.drawdownGrowthRate = +drawdownGrowthRate.value / 100
       // The form has no fields for the wrapper and tranche the holdings import set; carry them over.
-      const prev = store.editingIndex !== null ? store.items[store.editingIndex] : undefined
       if (prev?.type === 'investment') {
         if (prev.wrapper) inv.wrapper = prev.wrapper
         if (prev.tranche) inv.tranche = prev.tranche

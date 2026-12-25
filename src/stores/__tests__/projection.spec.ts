@@ -21,7 +21,7 @@ vi.mock('../../api/projection', () => ({
 const STORAGE_KEY = 'fin-optics:plan'
 
 const income = {
-  type: 'income', name: 'Salary', description: '',
+  type: 'income', id: 'x', name: 'Salary', description: '',
   start: '2026-01', monthlyAmount: 4000, annualGrowthRate: 0.03,
 } as const
 
@@ -37,11 +37,11 @@ describe('startingCash', () => {
     expect(store.startingCash).toBe(0)
   })
 
-  it('round-trips through the plan at version 2', () => {
+  it('round-trips through the plan at version 3', () => {
     const store = useProjectionStore()
     store.startingCash = 5000
     const plan = store.toPlan()
-    expect(plan.version).toBe(2)
+    expect(plan.version).toBe(3)
     expect(plan.startingCash).toBe(5000)
 
     setActivePinia(createPinia())
@@ -91,5 +91,69 @@ describe('legacy bank-account migration', () => {
     store.applyPlan({ version: 2, startingCash: 1000, items: [{ ...income }] })
     expect(store.startingCash).toBe(1000)
     expect(store.items).toHaveLength(1)
+  })
+})
+
+describe('ids and groups', () => {
+  const salary = { type: 'income', name: 'Salary', description: '', start: '2026-01', monthlyAmount: 4000, annualGrowthRate: 0.03 } as const
+
+  it('gives an item without an id one when added or loaded from an older plan', () => {
+    const store = useProjectionStore()
+    store.addItem({ ...salary } as never)
+    store.applyPlan({ version: 2, items: [{ ...salary } as never, { ...salary } as never] })
+    expect(store.items).toHaveLength(2)
+    expect(store.items.every(i => !!i.id)).toBe(true)
+    expect(store.items[0].id).not.toBe(store.items[1].id)
+    expect(store.groups).toEqual([])
+  })
+
+  it('sends the id as the name so two items can share a name, and shows names for ids', async () => {
+    const store = useProjectionStore()
+    store.addItem({ ...salary, id: 'a' })
+    store.addItem({ ...salary, id: 'b' })
+    await store.runProjection()
+    const sent = vi.mocked(fetchProjection).mock.calls[0][0].items
+    expect(sent.map(i => i.name)).toEqual(['a', 'b'])
+    expect(store.itemName('a')).toBe('Salary')
+    expect(store.itemName('zzz')).toBe('zzz')
+  })
+
+  it('creates, renames and nests groups within the depth cap', () => {
+    const store = useProjectionStore()
+    const a = store.addGroup('Retirement')!
+    const b = store.addGroup('ISA', a.id)!
+    const c = store.addGroup('Equities', b.id)!
+    expect(store.addGroup('Too deep', c.id)).toBeNull()
+    store.renameGroup(b.id, 'ISAs')
+    expect(store.groups.find(g => g.id === b.id)?.name).toBe('ISAs')
+    expect(store.setGroupParent(a.id, c.id)).toBe(false)
+    expect(store.setGroupParent(c.id, null)).toBe(true)
+    expect(store.groups.find(g => g.id === c.id)?.parentId).toBeUndefined()
+  })
+
+  it('puts an item in one group or none, and removing a group moves its contents up', () => {
+    const store = useProjectionStore()
+    const a = store.addGroup('A')!
+    const b = store.addGroup('B', a.id)!
+    store.addItem({ ...salary, id: 'i' })
+    store.setItemGroup('i', b.id)
+    store.setItemGroup('i', 'nope')
+    expect(store.items[0].groupId).toBe(b.id)
+    store.removeGroup(b.id)
+    expect(store.items[0].groupId).toBe(a.id)
+    store.setItemGroup('i', null)
+    expect(store.items[0].groupId).toBeUndefined()
+  })
+
+  it('keeps groups through the plan and drops links to groups that do not exist', () => {
+    const store = useProjectionStore()
+    store.applyPlan({
+      version: 3,
+      groups: [{ id: 'g', name: 'G', parentId: 'missing' }],
+      items: [{ ...salary, id: 'i', groupId: 'g' }, { ...salary, id: 'j', groupId: 'missing' }] as never,
+    })
+    expect(store.groups).toEqual([{ id: 'g', name: 'G' }])
+    expect(store.items.map(i => i.groupId)).toEqual(['g', undefined])
+    expect(store.toPlan().groups).toEqual([{ id: 'g', name: 'G' }])
   })
 })

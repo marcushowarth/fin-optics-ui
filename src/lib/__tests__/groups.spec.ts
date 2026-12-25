@@ -111,3 +111,38 @@ describe('groupTotals', () => {
     expect(t.b.flows).toEqual({ '2026-01': -3 })
   })
 })
+
+import { flattenRows, groupOptions, itemCount } from '../groups'
+
+describe('flattenRows', () => {
+  const groups = [g('a'), g('b', 'a'), g('x')]
+  const items = [item('i1', 'b'), item('i2'), item('i3', 'a'), item('i4', 'x')]
+
+  it('lists each group, then its items, then its subgroups, with depth; ungrouped items last at depth 0', () => {
+    const rows = flattenRows(buildTree(groups, items), new Set())
+    expect(rows.map(r => [r.kind, r.kind === 'group' ? r.group.id : r.item.id, r.depth])).toEqual([
+      ['group', 'a', 0], ['item', 'i3', 1], ['group', 'b', 1], ['item', 'i1', 2],
+      ['group', 'x', 0], ['item', 'i4', 1],
+      ['item', 'i2', 0],
+    ])
+  })
+
+  it('hides what is inside a collapsed group but still lists the group', () => {
+    const rows = flattenRows(buildTree(groups, items), new Set(['a']))
+    expect(rows.map(r => (r.kind === 'group' ? r.group.id : r.item.id))).toEqual(['a', 'x', 'i4', 'i2'])
+    expect(rows[0]).toMatchObject({ kind: 'group', collapsed: true })
+  })
+
+  it('counts items in a group and everything beneath it', () => {
+    const rows = flattenRows(buildTree(groups, items), new Set())
+    expect(rows.filter(r => r.kind === 'group').map(r => (r.kind === 'group' ? r.itemCount : 0))).toEqual([2, 1, 1])
+    expect(itemCount(buildTree(groups, items).nodes[0])).toBe(2)
+  })
+})
+
+describe('groupOptions', () => {
+  it('lists groups in tree order with their depth, for a picker', () => {
+    const groups = [g('a'), g('x'), g('b', 'a')]
+    expect(groupOptions(groups).map(o => [o.id, o.depth])).toEqual([['a', 0], ['b', 1], ['x', 0]])
+  })
+})

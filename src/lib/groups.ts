@@ -118,3 +118,38 @@ export function groupTotals(groups: ItemGroup[], items: FinancialItem[], positio
   }
   return out
 }
+
+export function itemCount(node: GroupNode): number {
+  return node.items.length + node.children.reduce((n, c) => n + itemCount(c), 0)
+}
+
+export type Row =
+  | { kind: 'group'; group: ItemGroup; depth: number; itemCount: number; collapsed: boolean }
+  | { kind: 'item'; item: FinancialItem; depth: number }
+
+// The tree as one list of rows for a table: a group, its items, then its
+// subgroups. A collapsed group's contents are left out. Ungrouped items last.
+export function flattenRows(tree: ReturnType<typeof buildTree>, collapsed: Set<string>): Row[] {
+  const rows: Row[] = []
+  const walk = (node: GroupNode, depth: number) => {
+    const isCollapsed = collapsed.has(node.group.id)
+    rows.push({ kind: 'group', group: node.group, depth, itemCount: itemCount(node), collapsed: isCollapsed })
+    if (isCollapsed) return
+    for (const i of node.items) rows.push({ kind: 'item', item: i, depth: depth + 1 })
+    for (const c of node.children) walk(c, depth + 1)
+  }
+  for (const n of tree.nodes) walk(n, 0)
+  for (const i of tree.ungrouped) rows.push({ kind: 'item', item: i, depth: 0 })
+  return rows
+}
+
+// Groups in tree order with their depth, for a picker.
+export function groupOptions(groups: ItemGroup[]): { id: string; name: string; depth: number }[] {
+  const out: { id: string; name: string; depth: number }[] = []
+  const walk = (node: GroupNode, depth: number) => {
+    out.push({ id: node.group.id, name: node.group.name, depth })
+    node.children.forEach(c => walk(c, depth + 1))
+  }
+  buildTree(groups, []).nodes.forEach(n => walk(n, 0))
+  return out
+}

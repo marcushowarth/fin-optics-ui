@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, onUnmounted } from 'vue'
+import { ref, computed, onUnmounted } from 'vue'
 import { useProjectionStore } from '../stores/projection'
 import type { ItemType, FinancialItem } from '../types'
 import { itemDetails, type DetailRow } from '../lib/itemDetails'
 import { AMOUNT_STEP } from '../lib/amountStep'
+import { MAX_GROUP_DEPTH, buildTree, flattenRows } from '../lib/groups'
 
 const store = useProjectionStore()
 
@@ -43,6 +44,42 @@ function onNumber(i: number, name: string | null, e: Event) {
   const raw = (e.target as HTMLInputElement).value
   if (raw === '') return
   setField(i, name, Number(raw))
+}
+
+// --- Groups: rows are a flattened tree (group header, its items, subgroups) ---
+const collapsed = ref(new Set<string>())
+const rows = computed(() => flattenRows(buildTree(store.groups, store.items), collapsed.value))
+const indexOfItem = (item: FinancialItem) => store.items.findIndex(x => x.id === item.id)
+const indent = (depth: number) => ({ paddingLeft: `${depth * 1.1}rem` })
+
+function toggleGroup(id: string) {
+  const next = new Set(collapsed.value)
+  if (!next.delete(id)) next.add(id)
+  collapsed.value = next
+}
+function addTopGroup() {
+  store.addGroup('New group')
+}
+function addSubgroup(id: string) {
+  if (store.addGroup('New group', id)) {
+    const next = new Set(collapsed.value)
+    next.delete(id)
+    collapsed.value = next
+  }
+}
+function onGroupName(id: string, e: Event) {
+  const name = (e.target as HTMLInputElement).value.trim()
+  if (name) store.renameGroup(id, name)
+}
+const confirmingGroup = ref<string | null>(null)
+function onRemoveGroup(id: string) {
+  if (confirmingGroup.value === id) {
+    confirmingGroup.value = null
+    store.removeGroup(id)
+  } else {
+    confirmingGroup.value = id
+    setTimeout(() => { if (confirmingGroup.value === id) confirmingGroup.value = null }, 3000)
+  }
 }
 
 // Remove requires a second click on the same row within 3s, else it lapses.
@@ -125,7 +162,8 @@ onUnmounted(() => clearTimeout(hoverTimer))
 <template>
   <details class="plan-grid" open>
     <summary>Items ({{ store.items.length }})</summary>
-    <p v-if="store.items.length === 0" class="empty">No items yet.</p>
+    <div class="grid-actions"><button class="add-group" @click="addTopGroup">+ Group</button></div>
+    <p v-if="store.items.length === 0 && store.groups.length === 0" class="empty">No items yet.</p>
     <table v-else>
       <thead>
         <tr>
@@ -137,38 +175,67 @@ onUnmounted(() => clearTimeout(hoverTimer))
         </tr>
       </thead>
       <tbody>
-        <tr
-          v-for="(item, i) in store.items" :key="i"
-          :class="{ editing: store.editingIndex === i, dragging: dragIndex === i, 'drag-over': dragOverIndex === i && dragIndex !== i }"
-          @dragover="onDragOver(i, $event)" @drop="onDrop(i)" @dragend="onDragEnd"
-          @mouseenter="onRowEnter(i, $event)" @mouseleave="onRowLeave"
-        >
-          <td class="handle-cell">
-            <span class="handle" draggable="true" @dragstart="onDragStart(i, $event)" aria-label="Drag to reorder">⠿</span>
-          </td>
-          <td><span class="type-badge">{{ TYPE_LABELS[item.type] }}</span></td>
-          <td>
-            <input class="cell name" type="text" :value="item.name" @change="onName(i, $event)" />
-          </td>
-          <td class="num">
-            <input
-              v-if="AMOUNT_FIELD[item.type]" class="cell num" type="number" :step="AMOUNT_STEP[item.type]"
-              :value="field(item, AMOUNT_FIELD[item.type])"
-              @change="onNumber(i, AMOUNT_FIELD[item.type], $event)"
-            />
-          </td>
-          <td class="actions">
-            <template v-if="confirmingIndex === i">
-              <span class="confirm-text">Remove?</span>
-              <button class="confirm-yes" aria-label="Confirm remove" @click="onRemoveClick(i)">✓</button>
-              <button class="confirm-no" aria-label="Cancel remove" @click="confirmingIndex = null">✕</button>
-            </template>
-            <template v-else>
-              <button class="edit" aria-label="Edit full item" @click="store.startEdit(i)">✎</button>
-              <button class="remove" aria-label="Remove" @click="onRemoveClick(i)">✕</button>
-            </template>
-          </td>
-        </tr>
+        <template v-for="row in rows" :key="row.kind === 'group' ? `g-${row.group.id}` : `i-${row.item.id}`">
+          <tr v-if="row.kind === 'group'" class="group-row">
+            <td></td>
+            <td>
+              <button class="toggle" :aria-label="row.collapsed ? 'Expand group' : 'Collapse group'" @click="toggleGroup(row.group.id)">
+                {{ row.collapsed ? '▸' : '▾' }}
+              </button>
+            </td>
+            <td :style="indent(row.depth)">
+              <input class="cell name group-name" type="text" :value="row.group.name" @change="onGroupName(row.group.id, $event)" />
+            </td>
+            <td class="num group-count">{{ row.itemCount }} item{{ row.itemCount === 1 ? '' : 's' }}</td>
+            <td class="actions">
+              <template v-if="confirmingGroup === row.group.id">
+                <span class="confirm-text">Remove group?</span>
+                <button class="confirm-yes" aria-label="Confirm remove group" @click="onRemoveGroup(row.group.id)">✓</button>
+                <button class="confirm-no" aria-label="Cancel remove group" @click="confirmingGroup = null">✕</button>
+              </template>
+              <template v-else>
+                <button
+                  class="edit" aria-label="Add subgroup" :disabled="row.depth + 2 > MAX_GROUP_DEPTH"
+                  :title="row.depth + 2 > MAX_GROUP_DEPTH ? `Groups nest ${MAX_GROUP_DEPTH} levels at most` : 'Add subgroup'"
+                  @click="addSubgroup(row.group.id)"
+                >+</button>
+                <button class="remove" aria-label="Remove group" title="Items and subgroups move up a level" @click="onRemoveGroup(row.group.id)">✕</button>
+              </template>
+            </td>
+          </tr>
+          <tr
+            v-else
+            :class="{ editing: store.editingIndex === indexOfItem(row.item), dragging: dragIndex === indexOfItem(row.item), 'drag-over': dragOverIndex === indexOfItem(row.item) && dragIndex !== indexOfItem(row.item) }"
+            @dragover="onDragOver(indexOfItem(row.item), $event)" @drop="onDrop(indexOfItem(row.item))" @dragend="onDragEnd"
+            @mouseenter="onRowEnter(indexOfItem(row.item), $event)" @mouseleave="onRowLeave"
+          >
+            <td class="handle-cell">
+              <span class="handle" draggable="true" @dragstart="onDragStart(indexOfItem(row.item), $event)" aria-label="Drag to reorder">⠿</span>
+            </td>
+            <td><span class="type-badge">{{ TYPE_LABELS[row.item.type] }}</span></td>
+            <td :style="indent(row.depth)">
+              <input class="cell name" type="text" :value="row.item.name" @change="onName(indexOfItem(row.item), $event)" />
+            </td>
+            <td class="num">
+              <input
+                v-if="AMOUNT_FIELD[row.item.type]" class="cell num" type="number" :step="AMOUNT_STEP[row.item.type]"
+                :value="field(row.item, AMOUNT_FIELD[row.item.type])"
+                @change="onNumber(indexOfItem(row.item), AMOUNT_FIELD[row.item.type], $event)"
+              />
+            </td>
+            <td class="actions">
+              <template v-if="confirmingIndex === indexOfItem(row.item)">
+                <span class="confirm-text">Remove?</span>
+                <button class="confirm-yes" aria-label="Confirm remove" @click="onRemoveClick(indexOfItem(row.item))">✓</button>
+                <button class="confirm-no" aria-label="Cancel remove" @click="confirmingIndex = null">✕</button>
+              </template>
+              <template v-else>
+                <button class="edit" aria-label="Edit full item" @click="store.startEdit(indexOfItem(row.item))">✎</button>
+                <button class="remove" aria-label="Remove" @click="onRemoveClick(indexOfItem(row.item))">✕</button>
+              </template>
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
 
@@ -200,6 +267,13 @@ th, td { padding: 0.3rem 0.4rem; border-bottom: 1px solid #f0f0f0; text-align: l
 th { color: #777; font-weight: 600; font-size: 0.75rem; white-space: nowrap; }
 th.num, td.num { text-align: right; }
 tr.editing { background: #eef6f0; }
+.grid-actions { margin: 0.3rem 0; }
+.add-group { background: none; border: 1px solid #1a5c3a; color: #1a5c3a; border-radius: 4px; cursor: pointer; font-size: 0.8rem; padding: 0.15rem 0.6rem; }
+.group-row { background: #f7f7f7; }
+.group-row .cell.group-name { font-weight: 600; }
+.group-count { color: #888; font-size: 0.8rem; }
+.toggle { background: none; border: none; cursor: pointer; color: #666; padding: 0 0.3rem; }
+.actions button:disabled { color: #ddd; cursor: not-allowed; }
 tr.dragging { opacity: 0.4; }
 tr.drag-over td { border-top: 2px solid #1a5c3a; }
 .handle-cell { width: 1.1rem; text-align: center; padding-right: 0; }

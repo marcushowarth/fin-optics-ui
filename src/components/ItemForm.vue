@@ -7,7 +7,7 @@ import type {
   IncomeItem, ExpenditureItem, LiabilityItem, FinancialEventItem, FinancialItem,
 } from '../types'
 import { STEP_LARGE, STEP_MEDIUM, STEP_SMALL } from '../lib/amountStep'
-import { newId } from '../lib/groups'
+import { newId, groupOptions } from '../lib/groups'
 
 const store = useProjectionStore()
 
@@ -17,6 +17,8 @@ const todayYM = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(
 const type = ref<ItemType>('income')
 const name = ref('')
 const description = ref('')
+const groupId = ref('')
+const groupChoices = computed(() => groupOptions(store.groups))
 
 // Shared date fields
 const start = ref(todayYM)
@@ -132,6 +134,7 @@ const isValid = computed(() => {
 
 function reset() {
   name.value = ''
+  groupId.value = ''
   description.value = ''
   start.value = todayYM
   end.value = ''
@@ -165,6 +168,7 @@ function load(item: FinancialItem) {
   type.value = item.type
   name.value = item.name
   description.value = item.description
+  groupId.value = item.groupId ?? ''
   switch (item.type) {
     case 'asset':
       start.value = item.start
@@ -239,7 +243,7 @@ function submit() {
     id: prev?.id ?? newId(),
     name: name.value.trim(),
     description: description.value.trim(),
-    ...(prev?.groupId ? { groupId: prev.groupId } : {}),
+    ...(groupId.value ? { groupId: groupId.value } : {}),
   }
 
   switch (type.value) {
@@ -321,6 +325,13 @@ function submit() {
       <div class="row">
         <label>Description</label>
         <input v-model="description" type="text" placeholder="Optional" />
+      </div>
+      <div class="row">
+        <label>Group</label>
+        <select v-model="groupId">
+          <option value="">None</option>
+          <option v-for="o in groupChoices" :key="o.id" :value="o.id">{{ '\u00A0\u00A0'.repeat(o.depth) }}{{ o.name }}</option>
+        </select>
       </div>
     </div>
 

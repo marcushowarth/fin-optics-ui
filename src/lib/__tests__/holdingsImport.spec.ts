@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseTable, parseAmount, extractHoldings, groupTranches, applyHoldingsImport, staleTranches, holdingsToCsv, EXAMPLE_HOLDINGS_CSV } from '../holdingsImport'
+import { parseTable, parseAmount, extractHoldings, groupTranches, applyHoldingsImport, staleTranches, EXAMPLE_HOLDINGS_CSV } from '../holdingsImport'
 
 describe('parseTable', () => {
   it('reads tab-separated and comma-separated text to the same rows', () => {
@@ -118,7 +118,6 @@ describe('applyHoldingsImport', () => {
     expect(out[0]).toMatchObject({
       type: 'investment', name: 'ISA Bond', wrapper: 'ISA', tranche: 'Bond', start: '2027-01',
       startValue: 150, annualGrowthRate: 0.04, description: 'Gilt A, Gilt B',
-      holdings: [{ name: 'Gilt A', value: 100 }, { name: 'Gilt B', value: 50 }],
     })
     expect(out[1]).toMatchObject({ name: 'ISA Gold', startValue: 300, description: 'Bar' })
   })
@@ -163,27 +162,7 @@ describe('staleTranches', () => {
   })
 })
 
-describe('holdingsToCsv', () => {
-  const holdings = [
-    { tranche: 'UK', name: 'BP', value: 1000 },
-    { tranche: 'US', name: 'Acme, Inc "A"', value: 2500.5 },
-    { tranche: 'UK', name: 'Unheld', value: 0 },
-  ]
-  const opts = { wrapper: 'ISA', start: '2027-01', annualGrowthRate: 0.04 }
-
-  it('writes Tranche, Name, Value rows with quoting, for one wrapper', () => {
-    const items = applyHoldingsImport([], holdings, opts)
-    expect(holdingsToCsv(items, 'ISA')).toBe('Tranche,Name,Value\nUK,BP,1000\nUS,"Acme, Inc ""A""",2500.5\n')
-    expect(holdingsToCsv(items, 'SIPP')).toBe('Tranche,Name,Value\n')
-  })
-
-  it('round trips: export then import gives the same items', () => {
-    const items = applyHoldingsImport([], holdings, opts)
-    const again = extractHoldings(parseTable(holdingsToCsv(items, 'ISA')), { tranche: 0, name: 1, value: 2 }, 1)
-    expect(again.errors).toEqual([])
-    expect(applyHoldingsImport([], again.holdings, opts)).toEqual(items)
-  })
-
+describe('example file', () => {
   it('has an example that imports cleanly into four tranches', () => {
     const r = extractHoldings(parseTable(EXAMPLE_HOLDINGS_CSV), { tranche: 0, name: 1, value: 2 }, 1)
     expect(r.errors).toEqual([])

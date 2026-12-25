@@ -27,13 +27,13 @@ calculation engine.
 - **Import / export** — save the whole plan (items + scenarios + dates) to a JSON
   file and load it back, so you can keep plan A vs B, share, or version a plan in
   git
-- **Import / export holdings** — paste rows from a planning sheet (or load a CSV
-  with `Tranche, Name, Value`) for one wrapper (e.g. ISA, SIPP). Each tranche
-  becomes its own investment: value is the sum of its holdings, the holding names
-  are its description, and each gets its own growth rate to play with. Re-import
-  matches by wrapper and tranche (renaming is fine), updates value, holdings and
-  description, and keeps growth, contribution and drawdown. Export Holdings writes
-  the same CSV back, one file per wrapper
+- **Import holdings** — paste rows from a planning sheet (or load a CSV with
+  `Tranche, Name, Value`) for one wrapper (e.g. ISA, SIPP). Each tranche becomes
+  its own investment: value is the sum of its holdings, the holding names are its
+  description, and each gets its own growth rate to play with. Re-import matches
+  by wrapper and tranche (renaming is fine), updates value and description, and
+  keeps growth, contribution and drawdown. There is no holdings export: the
+  sheet stays the source for holdings
 
 ## Stack
 

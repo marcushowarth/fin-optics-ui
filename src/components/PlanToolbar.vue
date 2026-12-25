@@ -1,29 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useProjectionStore } from '../stores/projection'
 import HoldingsImportWizard from './HoldingsImportWizard.vue'
-import { holdingsToCsv } from '../lib/holdingsImport'
 
 const store = useProjectionStore()
 const fileInput = ref<HTMLInputElement | null>(null)
 const importError = ref<string | null>(null)
 const wizardOpen = ref(false)
-
-const wrappers = computed(() => [...new Set(
-  store.items.flatMap(i => (i.type === 'investment' && i.wrapper && i.holdings?.length ? [i.wrapper] : [])),
-)])
-
-function exportHoldings() {
-  const stamp = new Date().toISOString().slice(0, 10)
-  for (const wrapper of wrappers.value) {
-    const url = URL.createObjectURL(new Blob([holdingsToCsv(store.items, wrapper)], { type: 'text/csv' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `fin-optics-holdings-${wrapper.replace(/[^\w-]+/g, '_')}-${stamp}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-}
 
 function exportPlan() {
   const blob = new Blob([store.exportPlan()], { type: 'application/json' })
@@ -60,7 +43,6 @@ async function onFileChange(e: Event) {
     <button class="plan-btn" :disabled="store.items.length === 0" @click="exportPlan">Export Plan</button>
     <button class="plan-btn" @click="triggerImport">Import Plan</button>
     <button class="plan-btn" @click="wizardOpen = true">Import Holdings</button>
-    <button class="plan-btn" :disabled="wrappers.length === 0" @click="exportHoldings">Export Holdings</button>
     <input
       ref="fileInput"
       type="file"

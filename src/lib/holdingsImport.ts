@@ -91,7 +91,7 @@ const isTrancheOf = (i: FinancialItem, wrapper: string, tranche: string): i is I
 
 // One investment per tranche. An existing investment for the same wrapper and
 // tranche (found by those tags, so renaming it is fine) gets the new value and
-// holdings and keeps its growth, contribution, timing and drawdown. start and
+// description and keeps its growth, contribution, timing and drawdown. start and
 // annualGrowthRate apply only to a new one.
 export function applyHoldingsImport(
   items: FinancialItem[], holdings: Holding[], opts: ImportOptions,
@@ -104,11 +104,11 @@ export function applyHoldingsImport(
       const created: InvestmentItem = {
         type: 'investment', name: `${opts.wrapper} ${t.name}`, description,
         start: opts.start, startValue: t.value, annualGrowthRate: opts.annualGrowthRate,
-        wrapper: opts.wrapper, tranche: t.name, holdings: t.holdings,
+        wrapper: opts.wrapper, tranche: t.name,
       }
       out = [...out, created]
     } else {
-      const updated: InvestmentItem = { ...(out[index] as InvestmentItem), startValue: t.value, holdings: t.holdings, description }
+      const updated: InvestmentItem = { ...(out[index] as InvestmentItem), startValue: t.value, description }
       out = out.map((it, i) => (i === index ? updated : it))
     }
   }
@@ -123,20 +123,6 @@ export function staleTranches(items: FinancialItem[], holdings: Holding[], wrapp
     .filter((i): i is InvestmentItem => i.type === 'investment' && i.wrapper === wrapper && !!i.tranche)
     .map(i => i.tranche as string)
     .filter(t => !present.has(t))
-}
-
-const cell = (v: string | number) => {
-  const t = String(v)
-  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
-}
-
-// One row per held holding of the wrapper's investments, so re-importing the
-// file rebuilds them.
-export function holdingsToCsv(items: FinancialItem[], wrapper: string): string {
-  const rows = items
-    .filter((i): i is InvestmentItem => i.type === 'investment' && i.wrapper === wrapper)
-    .flatMap(i => (i.holdings ?? []).map(h => [i.tranche ?? i.name, h.name, h.value]))
-  return ['Tranche,Name,Value', ...rows.map(r => r.map(cell).join(','))].join('\n') + '\n'
 }
 
 // Illustrative only: made-up amounts, not advice.

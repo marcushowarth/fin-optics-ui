@@ -157,3 +157,55 @@ describe('ids and groups', () => {
     expect(store.toPlan().groups).toEqual([{ id: 'g', name: 'G' }])
   })
 })
+
+describe('dropping onto groups', () => {
+  const mk = (id: string, groupId?: string) => ({
+    type: 'expenditure', id, name: id, description: '', start: '2026-01', monthlyAmount: 1, annualGrowthRate: 0,
+    ...(groupId ? { groupId } : {}),
+  }) as never
+
+  function setup() {
+    const store = useProjectionStore()
+    store.applyPlan({
+      version: 3,
+      groups: [{ id: 'g1', name: 'G1' }, { id: 'g2', name: 'G2' }],
+      items: [mk('a', 'g1'), mk('b', 'g2'), mk('c')],
+    })
+    return store
+  }
+
+  it('dropping on another item reorders and joins that item\'s group', () => {
+    const store = setup()
+    store.dropItem(0, { kind: 'item', index: 1 })
+    expect(store.items.map(i => i.id)).toEqual(['b', 'a', 'c'])
+    expect(store.items.find(i => i.id === 'a')?.groupId).toBe('g2')
+  })
+
+  it('dropping on an ungrouped item takes the item out of its group', () => {
+    const store = setup()
+    store.dropItem(0, { kind: 'item', index: 2 })
+    expect(store.items.find(i => i.id === 'a')?.groupId).toBeUndefined()
+  })
+
+  it('dropping on a group header joins that group without reordering', () => {
+    const store = setup()
+    store.dropItem(2, { kind: 'group', id: 'g1' })
+    expect(store.items.map(i => i.id)).toEqual(['a', 'b', 'c'])
+    expect(store.items[2].groupId).toBe('g1')
+  })
+
+  it('dropping on the no-group target clears the group', () => {
+    const store = setup()
+    store.dropItem(0, { kind: 'none' })
+    expect(store.items[0].groupId).toBeUndefined()
+  })
+
+  it('dropping a group on a group nests it, unless that would loop or pass the cap', () => {
+    const store = setup()
+    expect(store.dropGroup('g2', 'g1')).toBe(true)
+    expect(store.groups.find(g => g.id === 'g2')?.parentId).toBe('g1')
+    expect(store.dropGroup('g1', 'g2')).toBe(false)
+    expect(store.dropGroup('g2', null)).toBe(true)
+    expect(store.groups.find(g => g.id === 'g2')?.parentId).toBeUndefined()
+  })
+})

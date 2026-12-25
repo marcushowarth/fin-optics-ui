@@ -132,7 +132,15 @@ function onDragOver(i: number, e: DragEvent) {
   dragOverIndex.value = i
 }
 function onDrop(i: number) {
-  if (dragIndex.value !== null && dragIndex.value !== i) store.moveItem(dragIndex.value, i)
+  if (dragIndex.value !== null && dragIndex.value !== i) store.dropItem(dragIndex.value, { kind: 'item', index: i })
+  dragIndex.value = null
+  dragOverIndex.value = null
+}
+
+// A group header takes a dropped item into the group (groups themselves are
+// moved in the list view).
+function onGroupDrop(id: string) {
+  if (dragIndex.value !== null) store.dropItem(dragIndex.value, { kind: 'group', id })
   dragIndex.value = null
   dragOverIndex.value = null
 }
@@ -270,7 +278,10 @@ function itemTitle(item: FinancialItem): string {
       <div class="labels-col">
         <div class="corner-cell"></div>
         <template v-for="row in rows" :key="row.kind === 'group' ? `g-${row.group.id}` : `i-${row.item.id}`">
-          <div v-if="row.kind === 'group'" class="label-row group-label" :style="indent(row.depth)">
+          <div
+            v-if="row.kind === 'group'" class="label-row group-label" :style="indent(row.depth)"
+            @dragover.prevent @drop="onGroupDrop(row.group.id)"
+          >
             <button
               type="button" class="toggle" :aria-label="row.collapsed ? 'Expand group' : 'Collapse group'"
               @click="store.toggleGroupCollapsed(row.group.id)"

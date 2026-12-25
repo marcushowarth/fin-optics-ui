@@ -4,7 +4,7 @@ import { useProjectionStore } from '../stores/projection'
 import type { ItemType, FinancialItem } from '../types'
 import { itemDetails, type DetailRow } from '../lib/itemDetails'
 import { AMOUNT_STEP } from '../lib/amountStep'
-import { MAX_GROUP_DEPTH, buildTree, flattenRows } from '../lib/groups'
+import { MAX_GROUP_DEPTH, buildTree, canSetParent, flattenRows } from '../lib/groups'
 
 const store = useProjectionStore()
 
@@ -107,14 +107,62 @@ function onDragOver(i: number, e: DragEvent) {
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
   dragOverIndex.value = i
 }
+// An item row is a target for items (take its place and group) and for groups
+// (nest into that item's group).
 function onDrop(i: number) {
-  if (dragIndex.value !== null && dragIndex.value !== i) store.moveItem(dragIndex.value, i)
-  dragIndex.value = null
-  dragOverIndex.value = null
+  if (dragIndex.value !== null && dragIndex.value !== i) store.dropItem(dragIndex.value, { kind: 'item', index: i })
+  else if (dragGroupId.value !== null) store.dropGroup(dragGroupId.value, store.items[i]?.groupId ?? null)
+  onDragEnd()
 }
 function onDragEnd() {
   dragIndex.value = null
   dragOverIndex.value = null
+  dragGroupId.value = null
+  dragOverGroupId.value = null
+  dragOverNone.value = false
+}
+
+// Groups are dragged by their own handle. Dropping an item on a group header
+// puts it in the group; dropping a group on one nests it, unless that would
+// loop or pass the depth cap (then the header just doesn't accept the drop).
+const dragGroupId = ref<string | null>(null)
+const dragOverGroupId = ref<string | null>(null)
+const dragOverNone = ref(false)
+
+function onGroupDragStart(id: string, e: DragEvent) {
+  dragGroupId.value = id
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', id)
+    const row = (e.target as HTMLElement).closest('tr')
+    if (row) e.dataTransfer.setDragImage(row, 0, 0)
+  }
+}
+function acceptsOnGroup(id: string): boolean {
+  if (dragIndex.value !== null) return true
+  return dragGroupId.value !== null && canSetParent(store.groups, dragGroupId.value, id)
+}
+function onGroupDragOver(id: string, e: DragEvent) {
+  if (!acceptsOnGroup(id)) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dragOverGroupId.value = id
+}
+function onGroupDrop(id: string) {
+  if (!acceptsOnGroup(id)) return
+  if (dragIndex.value !== null) store.dropItem(dragIndex.value, { kind: 'group', id })
+  else if (dragGroupId.value !== null) store.dropGroup(dragGroupId.value, id)
+  onDragEnd()
+}
+function onNoneDragOver(e: DragEvent) {
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dragOverNone.value = true
+}
+function onNoneDrop() {
+  if (dragIndex.value !== null) store.dropItem(dragIndex.value, { kind: 'none' })
+  else if (dragGroupId.value !== null) store.dropGroup(dragGroupId.value, null)
+  onDragEnd()
 }
 
 // --- Full-detail hover tooltip -----------------------------------------------
@@ -166,8 +214,15 @@ onUnmounted(() => clearTimeout(hoverTimer))
       </thead>
       <tbody>
         <template v-for="row in rows" :key="row.kind === 'group' ? `g-${row.group.id}` : `i-${row.item.id}`">
-          <tr v-if="row.kind === 'group'" class="group-row">
-            <td></td>
+          <tr
+            v-if="row.kind === 'group'" class="group-row"
+            :class="{ dragging: dragGroupId === row.group.id, 'drop-into': dragOverGroupId === row.group.id && acceptsOnGroup(row.group.id) }"
+            @dragover="onGroupDragOver(row.group.id, $event)" @dragleave="dragOverGroupId = null"
+            @drop="onGroupDrop(row.group.id)" @dragend="onDragEnd"
+          >
+            <td class="handle-cell">
+              <span class="handle" draggable="true" @dragstart="onGroupDragStart(row.group.id, $event)" aria-label="Drag group to nest it">⠿</span>
+            </td>
             <td>
               <button class="toggle" :aria-label="row.collapsed ? 'Expand group' : 'Collapse group'" @click="store.toggleGroupCollapsed(row.group.id)">
                 {{ row.collapsed ? '▸' : '▾' }}
@@ -226,6 +281,12 @@ onUnmounted(() => clearTimeout(hoverTimer))
             </td>
           </tr>
         </template>
+        <tr
+          v-if="dragIndex !== null || dragGroupId !== null" class="no-group-row" :class="{ 'drop-into': dragOverNone }"
+          @dragover="onNoneDragOver" @dragleave="dragOverNone = false" @drop="onNoneDrop"
+        >
+          <td colspan="5">Drop here for no group</td>
+        </tr>
       </tbody>
     </table>
 
@@ -260,6 +321,9 @@ tr.editing { background: #eef6f0; }
 .grid-actions { margin: 0.3rem 0; }
 .add-group { background: none; border: 1px solid #1a5c3a; color: #1a5c3a; border-radius: 4px; cursor: pointer; font-size: 0.8rem; padding: 0.15rem 0.6rem; }
 .group-row { background: #f7f7f7; }
+.group-row.dragging { opacity: 0.4; }
+.group-row.drop-into, .no-group-row.drop-into { outline: 2px solid #1a5c3a; outline-offset: -2px; background: #eef6f0; }
+.no-group-row td { color: #888; font-size: 0.8rem; text-align: center; padding: 0.6rem; border-bottom: none; }
 .group-row .cell.group-name { font-weight: 600; }
 .group-count { color: #888; font-size: 0.8rem; }
 .toggle { background: none; border: none; cursor: pointer; color: #666; padding: 0 0.3rem; }

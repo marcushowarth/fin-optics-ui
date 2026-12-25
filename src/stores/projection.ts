@@ -115,6 +115,28 @@ export const useProjectionStore = defineStore('projection', () => {
     return true
   }
 
+  type DropTarget = { kind: 'item'; index: number } | { kind: 'group'; id: string } | { kind: 'none' }
+
+  // Dropping an item: on another item it takes that item's place and group; on a
+  // group header it joins the group; on the no-group target it leaves its group.
+  function dropItem(fromIndex: number, target: DropTarget) {
+    const moved = items.value[fromIndex]
+    if (!moved) return
+    if (target.kind === 'item') {
+      const groupId = items.value[target.index]?.groupId
+      moveItem(fromIndex, target.index)
+      setItemGroup(moved.id, groupId ?? null)
+    } else if (target.kind === 'group') {
+      setItemGroup(moved.id, target.id)
+    } else {
+      setItemGroup(moved.id, null)
+    }
+  }
+
+  function dropGroup(id: string, parentId: string | null): boolean {
+    return setGroupParent(id, parentId)
+  }
+
   function setItemGroup(itemId: string, groupId: string | null) {
     const i = items.value.find(x => x.id === itemId)
     if (!i) return
@@ -251,5 +273,5 @@ export const useProjectionStore = defineStore('projection', () => {
     }
   }, { deep: true })
 
-  return { items, groups, collapsedGroups, toggleGroupCollapsed, itemName, addGroup, renameGroup, removeGroup, setGroupParent, setItemGroup, scenarios, from, to, base, startingCash, dateOfBirth, showAge, result, loading, error, editingIndex, adding, formOpen, hasWarnings, runProjection, addItem, updateItem, removeItem, moveItem, startEdit, startAdd, cancelEdit, toPlan, applyPlan, exportPlan, importPlan }
+  return { items, groups, collapsedGroups, toggleGroupCollapsed, itemName, addGroup, renameGroup, removeGroup, setGroupParent, setItemGroup, dropItem, dropGroup, scenarios, from, to, base, startingCash, dateOfBirth, showAge, result, loading, error, editingIndex, adding, formOpen, hasWarnings, runProjection, addItem, updateItem, removeItem, moveItem, startEdit, startAdd, cancelEdit, toPlan, applyPlan, exportPlan, importPlan }
 })

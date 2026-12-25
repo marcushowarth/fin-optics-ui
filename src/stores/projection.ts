@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { fetchProjection } from '../api/projection'
 import type { FinancialItem, ItemGroup, ProjectionResponse, ScenarioDefinition } from '../types'
+import { migrateWrappers } from '../lib/holdingsImport'
 import { canSetParent, createGroup, newId, removeGroup as removeGroupFrom } from '../lib/groups'
 
 const STORAGE_KEY = 'fin-optics:plan'
@@ -225,6 +226,10 @@ export const useProjectionStore = defineStore('projection', () => {
     } else if (Array.isArray(plan?.items)) {
       groups.value = []
     }
+    // Plans imported before groups existed tagged items with a wrapper; make those groups.
+    const migrated = migrateWrappers(items.value, groups.value)
+    items.value = migrated.items
+    groups.value = migrated.groups
     // Drop links to groups that don't exist.
     const known = new Set(groups.value.map(g => g.id))
     items.value = items.value.map(i => {

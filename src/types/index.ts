@@ -49,9 +49,8 @@ export interface InvestmentItem extends FinancialItemBase {
   drawdownStart?: string
   monthlyDrawdown?: number
   drawdownGrowthRate?: number
-  // Set by the holdings import: the wrapper (ISA, SIPP) and tranche this
-  // investment came from, so a re-import finds it again.
-  wrapper?: string
+  // Set by the holdings import: the tranche this investment came from. With its
+  // group it lets a re-import find the investment again.
   tranche?: string
 }
 

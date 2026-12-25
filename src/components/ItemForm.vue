@@ -262,9 +262,8 @@ function submit() {
       if (drawdownStart.value) inv.drawdownStart = drawdownStart.value
       if (monthlyDrawdown.value !== '') inv.monthlyDrawdown = +monthlyDrawdown.value
       if (drawdownGrowthRate.value !== '') inv.drawdownGrowthRate = +drawdownGrowthRate.value / 100
-      // The form has no fields for the wrapper and tranche the holdings import set; carry them over.
+      // The form has no fields for the tranche the holdings import set; carry it over.
       if (prev?.type === 'investment') {
-        if (prev.wrapper) inv.wrapper = prev.wrapper
         if (prev.tranche) inv.tranche = prev.tranche
       }
       item = inv

@@ -209,3 +209,16 @@ describe('dropping onto groups', () => {
     expect(store.groups.find(g => g.id === 'g2')?.parentId).toBeUndefined()
   })
 })
+
+describe('wrapper tags from before groups', () => {
+  it('become groups when a plan is loaded', () => {
+    const store = useProjectionStore()
+    const inv = (id: string, wrapper: string) => ({
+      type: 'investment', id, name: id, description: '', start: '2026-01', startValue: 1, annualGrowthRate: 0, wrapper, tranche: 'T',
+    }) as never
+    store.applyPlan({ version: 2, items: [inv('a', 'ISA'), inv('b', 'ISA'), inv('c', 'SIPP')] })
+    expect(store.groups.map(g => g.name)).toEqual(['ISA', 'SIPP'])
+    expect(store.items.map(i => i.groupId)).toEqual([store.groups[0].id, store.groups[0].id, store.groups[1].id])
+    expect(store.items.every(i => !('wrapper' in i))).toBe(true)
+  })
+})

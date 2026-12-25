@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseTable, parseAmount, extractHoldings, groupTranches, applyHoldingsImport, staleTranches, EXAMPLE_HOLDINGS_CSV } from '../holdingsImport'
+import { parseTable, parseAmount, extractHoldings, groupTranches, applyHoldingsImport, staleTranches, migrateWrappers, EXAMPLE_HOLDINGS_CSV } from '../holdingsImport'
 
 describe('parseTable', () => {
   it('reads tab-separated and comma-separated text to the same rows', () => {
@@ -110,55 +110,95 @@ describe('applyHoldingsImport', () => {
     { tranche: 'Gold', name: 'Bar', value: 300 },
     { tranche: 'Bond', name: 'Gilt B', value: 50 },
   ]
-  const opts = { wrapper: 'ISA', start: '2027-01', annualGrowthRate: 0.04 }
+  const opts = { group: 'ISA', start: '2027-01', annualGrowthRate: 0.04 }
 
-  it('creates one investment per tranche, named for wrapper and tranche', () => {
-    const out = applyHoldingsImport([], holdings, opts)
-    expect(out).toHaveLength(2)
-    expect(out[0]).toMatchObject({
-      type: 'investment', name: 'ISA Bond', wrapper: 'ISA', tranche: 'Bond', start: '2027-01',
+  it('creates the group if it is new, and one investment per tranche in it', () => {
+    const out = applyHoldingsImport([], [], holdings, opts)
+    expect(out.groups).toHaveLength(1)
+    expect(out.groups[0]).toMatchObject({ name: 'ISA' })
+    expect(out.groups[0].parentId).toBeUndefined()
+    expect(out.items).toHaveLength(2)
+    expect(out.items[0]).toMatchObject({
+      type: 'investment', name: 'ISA Bond', tranche: 'Bond', groupId: out.groups[0].id, start: '2027-01',
       startValue: 150, annualGrowthRate: 0.04, description: 'Gilt A, Gilt B',
     })
-    expect(out[1]).toMatchObject({ name: 'ISA Gold', startValue: 300, description: 'Bar' })
+    expect(out.items[0].id).toBeTruthy()
+    expect(out.items[1]).toMatchObject({ name: 'ISA Gold', startValue: 300, description: 'Bar' })
   })
 
-  it('updates the item for the same wrapper and tranche, even if renamed, and keeps its settings', () => {
+  it('uses an existing group of that name, wherever it sits', () => {
+    const groups = [{ id: 'r', name: 'Retirement' }, { id: 'g', name: 'ISA', parentId: 'r' }]
+    const out = applyHoldingsImport([], groups, holdings, opts)
+    expect(out.groups).toEqual(groups)
+    expect(out.items.every(i => i.groupId === 'g')).toBe(true)
+  })
+
+  it('updates the item for the same group and tranche, even if renamed, and keeps its settings', () => {
+    const groups = [{ id: 'g', name: 'ISA' }]
     const existing = inv({
-      name: 'My bonds', description: 'old', start: '2026-06', annualGrowthRate: 0.07,
-      monthlyContribution: 50, drawdownStart: '2031-01', monthlyDrawdown: 900, wrapper: 'ISA', tranche: 'Bond',
+      id: 'keep', name: 'My bonds', description: 'old', start: '2026-06', annualGrowthRate: 0.07,
+      monthlyContribution: 50, drawdownStart: '2031-01', monthlyDrawdown: 900, groupId: 'g', tranche: 'Bond',
     })
-    const other: FinancialItem = { type: 'asset', id: 'x', name: 'House', description: '', start: '2026-01', startValue: 5, annualGrowthRate: 0.03 }
-    const out = applyHoldingsImport([other, existing], holdings, opts)
-    expect(out).toHaveLength(3)
-    expect(out[0]).toBe(other)
-    expect(out[1]).toMatchObject({
-      name: 'My bonds', startValue: 150, start: '2026-06', annualGrowthRate: 0.07,
+    const other: FinancialItem = { type: 'asset', id: 'h', name: 'House', description: '', start: '2026-01', startValue: 5, annualGrowthRate: 0.03 }
+    const out = applyHoldingsImport([other, existing], groups, holdings, opts)
+    expect(out.items).toHaveLength(3)
+    expect(out.items[0]).toBe(other)
+    expect(out.items[1]).toMatchObject({
+      id: 'keep', name: 'My bonds', startValue: 150, start: '2026-06', annualGrowthRate: 0.07,
       monthlyContribution: 50, drawdownStart: '2031-01', monthlyDrawdown: 900, description: 'Gilt A, Gilt B',
     })
-    expect(out[2]).toMatchObject({ name: 'ISA Gold' })
+    expect(out.items[2]).toMatchObject({ name: 'ISA Gold' })
   })
 
-  it('does not touch the same tranche under another wrapper', () => {
-    const sipp = inv({ name: 'SIPP Bond', wrapper: 'SIPP', tranche: 'Bond' })
-    const out = applyHoldingsImport([sipp], holdings, opts)
-    expect(out[0]).toBe(sipp)
-    expect(out).toHaveLength(3)
+  it('does not touch the same tranche in another group', () => {
+    const groups = [{ id: 'g', name: 'ISA' }, { id: 's', name: 'SIPP' }]
+    const sipp = inv({ name: 'SIPP Bond', groupId: 's', tranche: 'Bond' })
+    const out = applyHoldingsImport([sipp], groups, holdings, opts)
+    expect(out.items[0]).toBe(sipp)
+    expect(out.items).toHaveLength(3)
   })
 
   it('survives a plan JSON round trip', () => {
-    const out = applyHoldingsImport([], holdings, opts)
+    const out = applyHoldingsImport([], [], holdings, opts)
     expect(JSON.parse(JSON.stringify(out))).toEqual(out)
   })
 })
 
 describe('staleTranches', () => {
-  it("names a wrapper's tranches that the import no longer contains", () => {
+  it("names a group's tranches that the import no longer contains", () => {
+    const groups = [{ id: 'g', name: 'ISA' }, { id: 's', name: 'SIPP' }]
     const items = [
-      inv({ wrapper: 'ISA', tranche: 'Bond' }),
-      inv({ wrapper: 'ISA', tranche: 'Gold' }),
-      inv({ wrapper: 'SIPP', tranche: 'Cash' }),
+      inv({ groupId: 'g', tranche: 'Bond' }),
+      inv({ groupId: 'g', tranche: 'Gold' }),
+      inv({ groupId: 's', tranche: 'Cash' }),
     ]
-    expect(staleTranches(items, [{ tranche: 'Bond', name: 'x', value: 5 }], 'ISA')).toEqual(['Gold'])
+    expect(staleTranches(items, groups, [{ tranche: 'Bond', name: 'x', value: 5 }], 'ISA')).toEqual(['Gold'])
+    expect(staleTranches(items, groups, [], 'New')).toEqual([])
+  })
+})
+
+describe('migrateWrappers', () => {
+  it('turns a wrapper tag into a group, once per wrapper, and drops the tag', () => {
+    const items = [
+      inv({ id: '1', wrapper: 'ISA', tranche: 'Bond' } as never),
+      inv({ id: '2', wrapper: 'ISA', tranche: 'Gold' } as never),
+      inv({ id: '3', wrapper: 'SIPP', tranche: 'Cash' } as never),
+      inv({ id: '4' }),
+    ]
+    const out = migrateWrappers(items, [])
+    expect(out.groups.map(g => g.name)).toEqual(['ISA', 'SIPP'])
+    const isa = out.groups[0].id
+    expect(out.items.map(i => i.groupId)).toEqual([isa, isa, out.groups[1].id, undefined])
+    expect(out.items.every(i => !('wrapper' in i))).toBe(true)
+  })
+
+  it('reuses an existing group of that name and leaves already grouped items alone', () => {
+    const groups = [{ id: 'g', name: 'ISA' }]
+    const items = [inv({ id: '1', wrapper: 'ISA' } as never), inv({ id: '2', wrapper: 'ISA', groupId: 'other' } as never)]
+    const out = migrateWrappers(items, groups)
+    expect(out.groups).toEqual(groups)
+    expect(out.items[0].groupId).toBe('g')
+    expect(out.items[1].groupId).toBe('other')
   })
 })
 

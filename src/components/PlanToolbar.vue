@@ -70,7 +70,7 @@ async function onFileChange(e: Event) {
     />
     <span v-if="importError" class="import-error">{{ importError }}</span>
     <Teleport v-if="wizardOpen" to="body">
-      <div class="modal-backdrop" @click.self="wizardOpen = false">
+      <div class="modal-backdrop">
         <HoldingsImportWizard @close="wizardOpen = false" />
       </div>
     </Teleport>

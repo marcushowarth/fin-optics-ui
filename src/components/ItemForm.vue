@@ -251,6 +251,13 @@ function submit() {
       if (drawdownStart.value) inv.drawdownStart = drawdownStart.value
       if (monthlyDrawdown.value !== '') inv.monthlyDrawdown = +monthlyDrawdown.value
       if (drawdownGrowthRate.value !== '') inv.drawdownGrowthRate = +drawdownGrowthRate.value / 100
+      // The form has no fields for what the holdings import set; carry it over.
+      const prev = store.editingIndex !== null ? store.items[store.editingIndex] : undefined
+      if (prev?.type === 'investment') {
+        if (prev.wrapper) inv.wrapper = prev.wrapper
+        if (prev.tranche) inv.tranche = prev.tranche
+        if (prev.holdings) inv.holdings = prev.holdings
+      }
       item = inv
       break
     }

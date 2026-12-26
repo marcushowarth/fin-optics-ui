@@ -2,7 +2,9 @@
 import { computed, ref } from 'vue'
 import { useProjectionStore } from '../stores/projection'
 import ProjectionChart from './ProjectionChart.vue'
+import BreakdownLevel from './BreakdownLevel.vue'
 import { buildSeries } from '../lib/series'
+import { breakdownSeries } from '../lib/breakdown'
 
 const store = useProjectionStore()
 
@@ -20,10 +22,7 @@ const netWorthSeries = computed(() => {
 const netWorthItemSeries = computed(() => {
   const r = store.result
   if (!r) return []
-  return Object.entries(r.nominal.itemPositions).map(([id, values]) => ({
-    name: store.itemName(id),
-    data: months.value.map(m => values[m] ?? null),
-  }))
+  return breakdownSeries(store.groups, store.items, r.nominal.itemPositions, months.value, store.activeBreakdownLevel)
 })
 </script>
 
@@ -35,12 +34,15 @@ const netWorthItemSeries = computed(() => {
           <h3 class="chart-title">Net Worth</h3>
           <p class="chart-sub">Everything you own minus everything you owe, projected over time.</p>
         </div>
-        <button class="granular-btn" :class="{ active: granular }" @click="granular = !granular">
-          {{ granular ? 'Total' : 'Breakdown' }}
-        </button>
+        <div class="chart-controls">
+          <BreakdownLevel v-if="granular" />
+          <button class="granular-btn" :class="{ active: granular }" @click="granular = !granular">
+            {{ granular ? 'Total' : 'Breakdown' }}
+          </button>
+        </div>
       </div>
       <ProjectionChart
-        :key="granular ? 'nw-items' : 'nw-total'"
+        :key="granular ? `nw-items-${store.activeBreakdownLevel}` : 'nw-total'"
         :months="months"
         :series="granular ? netWorthItemSeries : netWorthSeries"
         :primary-only="!granular"
@@ -64,6 +66,7 @@ const netWorthItemSeries = computed(() => {
   padding: 1.25rem;
 }
 .chart-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+.chart-controls { display: flex; gap: 0.4rem; align-items: flex-start; }
 .chart-title { margin: 0; font-size: 1.05rem; }
 .chart-sub { margin: 0.15rem 0 0.4rem; color: #777; font-size: 0.8rem; }
 .granular-btn {

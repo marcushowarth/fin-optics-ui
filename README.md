@@ -36,6 +36,7 @@ calculation engine.
   nest it. Removing a group moves its items and subgroups up a level. Items and
   groups have ids, so names can repeat and be edited; the API gets each item's id
   as its name and stays unaware of groups
+- **Breakdown by group** — the Net Worth and Cash Position breakdowns can group by level: by item, top-level groups, or deeper levels (offered only for the depths in use). A group series sums everything beneath it; an item above the chosen level stays its own series, so the stack always adds up. One choice drives both charts
 - **Import holdings** — paste rows from a planning sheet (or load a CSV with
   `Tranche, Name, Value`) into a group (e.g. ISA, SIPP; a new name makes a new
   group). Each tranche becomes its own investment in it: value is the sum of its

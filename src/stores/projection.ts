@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { fetchProjection } from '../api/projection'
 import type { FinancialItem, ItemGroup, ProjectionResponse, ScenarioDefinition } from '../types'
 import { migrateWrappers } from '../lib/holdingsImport'
+import { breakdownLevels as breakdownLevelsOf } from '../lib/breakdown'
 import { canSetParent, createGroup, newId, removeGroup as removeGroupFrom, repairGroups } from '../lib/groups'
 
 const STORAGE_KEY = 'fin-optics:plan'
@@ -28,6 +29,11 @@ export const useProjectionStore = defineStore('projection', () => {
   const items = ref<FinancialItem[]>([])
   const groups = ref<ItemGroup[]>([])
   // Which groups are folded in the list and timeline. View state: not in the plan.
+  // Which level the chart breakdowns group by (0 = items). View state, not in the plan.
+  const breakdownLevel = ref(0)
+  const breakdownLevels = computed(() => breakdownLevelsOf(groups.value, items.value))
+  // The chosen level, held to what exists now (groups may have been removed).
+  const activeBreakdownLevel = computed(() => Math.min(breakdownLevel.value, breakdownLevels.value))
   const collapsedGroups = ref(new Set<string>())
   const scenarios = ref<ScenarioDefinition[]>([
     { name: 'low',  annualRate: 0.02 },
@@ -279,5 +285,5 @@ export const useProjectionStore = defineStore('projection', () => {
     }
   }, { deep: true })
 
-  return { items, groups, collapsedGroups, toggleGroupCollapsed, itemName, addGroup, renameGroup, removeGroup, setGroupParent, setItemGroup, dropItem, dropGroup, scenarios, from, to, base, startingCash, dateOfBirth, showAge, result, loading, error, editingIndex, adding, formOpen, hasWarnings, runProjection, addItem, updateItem, removeItem, moveItem, startEdit, startAdd, cancelEdit, toPlan, applyPlan, exportPlan, importPlan }
+  return { items, groups, collapsedGroups, breakdownLevel, breakdownLevels, activeBreakdownLevel, toggleGroupCollapsed, itemName, addGroup, renameGroup, removeGroup, setGroupParent, setItemGroup, dropItem, dropGroup, scenarios, from, to, base, startingCash, dateOfBirth, showAge, result, loading, error, editingIndex, adding, formOpen, hasWarnings, runProjection, addItem, updateItem, removeItem, moveItem, startEdit, startAdd, cancelEdit, toPlan, applyPlan, exportPlan, importPlan }
 })

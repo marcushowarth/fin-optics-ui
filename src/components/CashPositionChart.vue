@@ -2,7 +2,9 @@
 import { computed, ref } from 'vue'
 import { useProjectionStore } from '../stores/projection'
 import ProjectionChart from './ProjectionChart.vue'
+import BreakdownLevel from './BreakdownLevel.vue'
 import { buildSeries } from '../lib/series'
+import { breakdownSeries } from '../lib/breakdown'
 import { money } from '../format'
 
 const store = useProjectionStore()
@@ -36,10 +38,7 @@ const cashSeries = computed(() => {
 const cashFlowItemSeries = computed(() => {
   const r = store.result
   if (!r) return []
-  return Object.entries(r.nominal.itemFlows).map(([id, values]) => ({
-    name: store.itemName(id),
-    data: months.value.map(m => values[m] ?? null),
-  }))
+  return breakdownSeries(store.groups, store.items, r.nominal.itemFlows, months.value, store.activeBreakdownLevel)
 })
 </script>
 
@@ -51,20 +50,23 @@ const cashFlowItemSeries = computed(() => {
           <h3 class="chart-title">Cash Position</h3>
           <p class="chart-sub">
             {{ cashGranular
-              ? 'Monthly cash flow per item — income adds, expenditure/repayments/drawdowns subtract.'
+              ? 'Monthly cash flow per item or group — income adds, expenditure/repayments/drawdowns subtract.'
               : 'Liquid cash running balance — shaded red below zero.' }}
           </p>
         </div>
-        <button
-          class="granular-btn"
-          :class="{ active: cashGranular }"
-          @click="cashGranular = !cashGranular"
-        >
-          {{ cashGranular ? 'Total' : 'Breakdown' }}
-        </button>
+        <div class="chart-controls">
+          <BreakdownLevel v-if="cashGranular" />
+          <button
+            class="granular-btn"
+            :class="{ active: cashGranular }"
+            @click="cashGranular = !cashGranular"
+          >
+            {{ cashGranular ? 'Total' : 'Breakdown' }}
+          </button>
+        </div>
       </div>
       <ProjectionChart
-        :key="cashGranular ? 'cash-items' : 'cash-total'"
+        :key="cashGranular ? `cash-items-${store.activeBreakdownLevel}` : 'cash-total'"
         :months="months"
         :series="cashGranular ? cashFlowItemSeries : cashSeries"
         :warnings="warningMonths"
@@ -145,6 +147,7 @@ const cashFlowItemSeries = computed(() => {
 .info-restore { margin: 0; font-size: 0.8rem; }
 .chart-placeholder { margin: 0; color: #999; font-size: 0.85rem; }
 .chart-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+.chart-controls { display: flex; gap: 0.4rem; align-items: flex-start; }
 .chart-title { margin: 0; font-size: 1.05rem; }
 .chart-sub { margin: 0.15rem 0 0.4rem; color: #777; font-size: 0.8rem; }
 .granular-btn {

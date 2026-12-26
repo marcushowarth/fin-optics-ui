@@ -153,3 +153,31 @@ export function groupOptions(groups: ItemGroup[]): { id: string; name: string; d
   buildTree(groups, []).nodes.forEach(n => walk(n, 0))
   return out
 }
+
+/** Repair a group list that came from outside (a plan file): unknown parents, parent loops and anything past the depth cap go to the top level. */
+export function repairGroups(groups: ItemGroup[]): ItemGroup[] {
+  const known = new Set(groups.map(g => g.id))
+  const work = groups.map(g => (g.parentId && known.has(g.parentId) ? { ...g } : withoutParent(g)))
+  const map = byId(work)
+  for (const g of work) {
+    const seen = new Set<string>([g.id])
+    let cur = g.parentId ? map.get(g.parentId) : undefined
+    while (cur) {
+      if (seen.has(cur.id)) {
+        delete g.parentId
+        break
+      }
+      seen.add(cur.id)
+      cur = cur.parentId ? map.get(cur.parentId) : undefined
+    }
+  }
+  for (const g of work) {
+    if (groupDepth(work, g.id) > MAX_GROUP_DEPTH) delete g.parentId
+  }
+  return work
+}
+
+function withoutParent(g: ItemGroup): ItemGroup {
+  const { parentId: _gone, ...rest } = g
+  return rest
+}

@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { fetchProjection } from '../api/projection'
 import type { FinancialItem, ItemGroup, ProjectionResponse, ScenarioDefinition } from '../types'
 import { migrateWrappers } from '../lib/holdingsImport'
-import { canSetParent, createGroup, newId, removeGroup as removeGroupFrom } from '../lib/groups'
+import { canSetParent, createGroup, newId, removeGroup as removeGroupFrom, repairGroups } from '../lib/groups'
 
 const STORAGE_KEY = 'fin-optics:plan'
 const PLAN_VERSION = 3
@@ -237,11 +237,7 @@ export const useProjectionStore = defineStore('projection', () => {
       const { groupId: _gone, ...rest } = i
       return rest as FinancialItem
     })
-    groups.value = groups.value.map(g => {
-      if (!g.parentId || known.has(g.parentId)) return g
-      const { parentId: _gone, ...rest } = g
-      return rest
-    })
+    groups.value = repairGroups(groups.value)
     if (Array.isArray(plan?.scenarios)) scenarios.value = plan.scenarios
     if (typeof plan?.from === 'string') from.value = plan.from
     if (typeof plan?.to === 'string') to.value = plan.to

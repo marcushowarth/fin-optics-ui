@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useProjectionStore } from '../projection'
 import { fetchProjection } from '../../api/projection'
+import { groupDepth } from '../../lib/groups'
 
 // The store touches localStorage at creation (restore) and on change (auto-save).
 const storage = new Map<string, string>()
@@ -155,6 +156,30 @@ describe('ids and groups', () => {
     expect(store.groups).toEqual([{ id: 'g', name: 'G' }])
     expect(store.items.map(i => i.groupId)).toEqual(['g', undefined])
     expect(store.toPlan().groups).toEqual([{ id: 'g', name: 'G' }])
+  })
+})
+
+describe('loading a plan with a broken group tree', () => {
+  const load = (groups: unknown[]) => {
+    const store = useProjectionStore()
+    store.applyPlan({ version: 3, groups: groups as never, items: [] })
+    return store
+  }
+
+  it('repairs a parent loop instead of hanging', () => {
+    const store = load([{ id: 'a', name: 'A', parentId: 'b' }, { id: 'b', name: 'B', parentId: 'a' }])
+    expect(store.groups.map(g => g.id).sort()).toEqual(['a', 'b'])
+    expect(store.groups.some(g => !g.parentId)).toBe(true)
+  })
+
+  it('cuts a chain deeper than three levels back to the cap', () => {
+    const store = load([
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B', parentId: 'a' },
+      { id: 'c', name: 'C', parentId: 'b' },
+      { id: 'd', name: 'D', parentId: 'c' },
+    ])
+    expect(store.groups.map(g => groupDepth(store.groups, g.id))).toEqual([1, 2, 3, 1])
   })
 })
 

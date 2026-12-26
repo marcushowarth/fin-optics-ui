@@ -27,13 +27,24 @@ calculation engine.
 - **Import / export** — save the whole plan (items + scenarios + dates) to a JSON
   file and load it back, so you can keep plan A vs B, share, or version a plan in
   git
+- **Groups** — a named parent for any items, of any mix of types (an income and
+  the spending it pays for under "Holidays"; assets and investments under "House";
+  "ISA" and "SIPP"). An item is in one group or none. Groups nest three levels
+  deep at most, show in the list and the timeline (shared collapse), and are
+  created, renamed, removed and nested from the list. Drag an item onto a group
+  (or onto another item to take its place and group), and a group onto a group to
+  nest it. Removing a group moves its items and subgroups up a level. Items and
+  groups have ids, so names can repeat and be edited; the API gets each item's id
+  as its name and stays unaware of groups
+- **Breakdown by group** — the Net Worth and Cash Position breakdowns can group by level: by item, top-level groups, or deeper levels (offered only for the depths in use). A group series sums everything beneath it; an item above the chosen level stays its own series, so the stack always adds up. One choice drives both charts
 - **Import holdings** — paste rows from a planning sheet (or load a CSV with
-  `Tranche, Name, Value`) for one wrapper (e.g. ISA, SIPP). Each tranche becomes
-  its own investment: value is the sum of its holdings, the holding names are its
-  description, and each gets its own growth rate to play with. Re-import matches
-  by wrapper and tranche (renaming is fine), updates value and description, and
-  keeps growth, contribution and drawdown. There is no holdings export: the
-  sheet stays the source for holdings
+  `Tranche, Name, Value`) into a group (e.g. ISA, SIPP; a new name makes a new
+  group). Each tranche becomes its own investment in it: value is the sum of its
+  holdings, the holding names are its description, and each gets its own growth
+  rate to play with. Re-import matches by group and tranche (renaming is fine),
+  updates value and description, and keeps growth, contribution and drawdown.
+  There is no holdings export: the sheet stays the source for holdings. Plans
+  imported before groups existed are converted on load
 
 ## Stack
 

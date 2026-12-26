@@ -49,22 +49,21 @@ const extracted = computed(() =>
 )
 const grouped = computed(() => groupTranches(extracted.value.holdings))
 
-const wrapper = ref('ISA')
-const wrapperName = computed(() => wrapper.value.trim())
-const wrapperNames = computed(() => [...new Set(
-  store.items.flatMap(i => (i.type === 'investment' && i.wrapper ? [i.wrapper] : [])),
-)])
+const groupInput = ref('ISA')
+const groupName = computed(() => groupInput.value.trim())
+const groupNames = computed(() => [...new Set(store.groups.map(g => g.name))])
+const targetGroup = computed(() => store.groups.find(g => g.name === groupName.value))
 const existingTranches = computed(() => new Set(
-  store.items.flatMap(i => (i.type === 'investment' && i.wrapper === wrapperName.value && i.tranche ? [i.tranche] : [])),
+  store.items.flatMap(i => (i.type === 'investment' && targetGroup.value && i.groupId === targetGroup.value.id && i.tranche ? [i.tranche] : [])),
 ))
 const updating = computed(() => grouped.value.tranches.filter(t => existingTranches.value.has(t.name)).length)
 const creating = computed(() => grouped.value.tranches.length - updating.value)
-const stale = computed(() => staleTranches(store.items, extracted.value.holdings, wrapperName.value))
+const stale = computed(() => staleTranches(store.items, store.groups, extracted.value.holdings, groupName.value))
 const start = ref(store.from)
 const growthPct = ref<number | ''>('')
 
 const canImport = computed(() =>
-  wrapperName.value !== '' &&
+  groupName.value !== '' &&
   grouped.value.tranches.length > 0 &&
   extracted.value.errors.length === 0 &&
   (creating.value === 0 || (!!start.value && growthPct.value !== '')),
@@ -78,11 +77,13 @@ async function onFile(e: Event) {
 }
 
 function runImport() {
-  store.items = applyHoldingsImport(store.items, extracted.value.holdings, {
-    wrapper: wrapperName.value,
+  const out = applyHoldingsImport(store.items, store.groups, extracted.value.holdings, {
+    group: groupName.value,
     start: start.value,
     annualGrowthRate: growthPct.value === '' ? 0 : +growthPct.value / 100,
   })
+  store.items = out.items
+  store.groups = out.groups
   emit('close')
 }
 
@@ -93,8 +94,8 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`
   <div class="wizard" role="dialog" aria-label="Import holdings" @keydown.esc="emit('close')">
     <h2>Import holdings</h2>
     <p class="hint">
-      Paste rows copied from your planning sheet, or load a CSV file. One import covers one wrapper
-      (for example ISA or SIPP). Each tranche becomes its own investment, valued as the sum of its holdings,
+      Paste rows copied from your planning sheet, or load a CSV file. One import fills one group
+      (for example ISA or SIPP; a new name makes a new group). Each tranche becomes its own investment in it, valued as the sum of its holdings,
       with the holding names as its description.
     </p>
 
@@ -136,11 +137,12 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`
       </table>
 
       <div class="grid">
-        <label>Wrapper
-          <input v-model="wrapper" list="wizard-wrappers" />
-          <datalist id="wizard-wrappers"><option v-for="n in wrapperNames" :key="n" :value="n" /></datalist>
+        <label>Group
+          <input v-model="groupInput" list="wizard-groups" />
+          <datalist id="wizard-groups"><option v-for="n in groupNames" :key="n" :value="n" /></datalist>
         </label>
         <p class="hint">
+          {{ targetGroup ? 'Uses the existing group.' : 'Makes a new group.' }}
           Creates {{ creating }} and updates {{ updating }} investment{{ creating + updating === 1 ? '' : 's' }}.
           Updates change value and description only; growth, contribution and drawdown stay.
         </p>

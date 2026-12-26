@@ -1,10 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { fetchProjection } from '../api/projection'
-import type { FinancialItem, ProjectionResponse, ScenarioDefinition } from '../types'
+import type { FinancialItem, ItemGroup, ProjectionResponse, ScenarioDefinition } from '../types'
+import { migrateWrappers } from '../lib/holdingsImport'
+import { breakdownLevels as breakdownLevelsOf } from '../lib/breakdown'
+import { canSetParent, createGroup, newId, removeGroup as removeGroupFrom, repairGroups } from '../lib/groups'
 
 const STORAGE_KEY = 'fin-optics:plan'
-const PLAN_VERSION = 2
+const PLAN_VERSION = 3
 
 // The portable shape of a plan — items + assumptions. Shared by localStorage
 // auto-save and JSON file import/export, so a saved file and a refresh restore
@@ -12,6 +15,7 @@ const PLAN_VERSION = 2
 export interface Plan {
   version: number
   items: FinancialItem[]
+  groups: ItemGroup[]
   scenarios: ScenarioDefinition[]
   from: string
   to: string
@@ -23,6 +27,14 @@ export interface Plan {
 
 export const useProjectionStore = defineStore('projection', () => {
   const items = ref<FinancialItem[]>([])
+  const groups = ref<ItemGroup[]>([])
+  // Which groups are folded in the list and timeline. View state: not in the plan.
+  // Which level the chart breakdowns group by (0 = items). View state, not in the plan.
+  const breakdownLevel = ref(0)
+  const breakdownLevels = computed(() => breakdownLevelsOf(groups.value, items.value))
+  // The chosen level, held to what exists now (groups may have been removed).
+  const activeBreakdownLevel = computed(() => Math.min(breakdownLevel.value, breakdownLevels.value))
+  const collapsedGroups = ref(new Set<string>())
   const scenarios = ref<ScenarioDefinition[]>([
     { name: 'low',  annualRate: 0.02 },
     { name: 'base', annualRate: 0.035 },
@@ -54,7 +66,9 @@ export const useProjectionStore = defineStore('projection', () => {
         to: to.value,
         base: base.value,
         startingCash: startingCash.value,
-        items: items.value,
+        // The API only calculates: it keys results by the item's name, so send the
+        // id as the name and read results back by id. Names may then repeat.
+        items: items.value.map(i => ({ ...i, name: i.id })),
         scenarios: scenarios.value,
       })
     } catch (e) {
@@ -64,8 +78,77 @@ export const useProjectionStore = defineStore('projection', () => {
     }
   }
 
+  // Name to show for an id in results (falls back to the id itself).
+  function itemName(id: string): string {
+    return items.value.find(i => i.id === id)?.name ?? id
+  }
+
   function addItem(item: FinancialItem) {
-    items.value.push(item)
+    items.value.push(item.id ? item : { ...item, id: newId() })
+  }
+
+  // ---- Groups ----
+
+  function addGroup(name: string, parentId: string | null = null): ItemGroup | null {
+    const made = createGroup(groups.value, name, parentId)
+    if (made) groups.value.push(made)
+    return made
+  }
+
+  function toggleGroupCollapsed(id: string) {
+    const next = new Set(collapsedGroups.value)
+    if (!next.delete(id)) next.add(id)
+    collapsedGroups.value = next
+  }
+
+  function renameGroup(id: string, name: string) {
+    const g = groups.value.find(x => x.id === id)
+    if (g) g.name = name
+  }
+
+  function removeGroup(id: string) {
+    const out = removeGroupFrom(groups.value, items.value, id)
+    groups.value = out.groups
+    items.value = out.items
+  }
+
+  // Returns false (and changes nothing) if the move would loop or pass the depth cap.
+  function setGroupParent(id: string, parentId: string | null): boolean {
+    if (!canSetParent(groups.value, id, parentId)) return false
+    const g = groups.value.find(x => x.id === id)
+    if (!g) return false
+    if (parentId === null) delete g.parentId
+    else g.parentId = parentId
+    return true
+  }
+
+  type DropTarget = { kind: 'item'; index: number } | { kind: 'group'; id: string } | { kind: 'none' }
+
+  // Dropping an item: on another item it takes that item's place and group; on a
+  // group header it joins the group; on the no-group target it leaves its group.
+  function dropItem(fromIndex: number, target: DropTarget) {
+    const moved = items.value[fromIndex]
+    if (!moved) return
+    if (target.kind === 'item') {
+      const groupId = items.value[target.index]?.groupId
+      moveItem(fromIndex, target.index)
+      setItemGroup(moved.id, groupId ?? null)
+    } else if (target.kind === 'group') {
+      setItemGroup(moved.id, target.id)
+    } else {
+      setItemGroup(moved.id, null)
+    }
+  }
+
+  function dropGroup(id: string, parentId: string | null): boolean {
+    return setGroupParent(id, parentId)
+  }
+
+  function setItemGroup(itemId: string, groupId: string | null) {
+    const i = items.value.find(x => x.id === itemId)
+    if (!i) return
+    if (groupId === null) delete i.groupId
+    else if (groups.value.some(x => x.id === groupId)) i.groupId = groupId
   }
 
   function updateItem(index: number, item: FinancialItem) {
@@ -114,6 +197,7 @@ export const useProjectionStore = defineStore('projection', () => {
     return {
       version: PLAN_VERSION,
       items: items.value,
+      groups: groups.value,
       scenarios: scenarios.value,
       from: from.value,
       to: to.value,
@@ -140,7 +224,31 @@ export const useProjectionStore = defineStore('projection', () => {
       } else {
         items.value = plan.items
       }
+      // Plans from before ids existed: give every item one.
+      const used = new Set<string>()
+      items.value = items.value.map(i => {
+        const out = i.id && !used.has(i.id) ? i : { ...i, id: newId() }
+        used.add(out.id)
+        return out
+      })
     }
+    if (Array.isArray(plan?.groups)) {
+      groups.value = plan.groups.filter(g => g && typeof g.id === 'string' && typeof g.name === 'string')
+    } else if (Array.isArray(plan?.items)) {
+      groups.value = []
+    }
+    // Plans imported before groups existed tagged items with a wrapper; make those groups.
+    const migrated = migrateWrappers(items.value, groups.value)
+    items.value = migrated.items
+    groups.value = migrated.groups
+    // Drop links to groups that don't exist.
+    const known = new Set(groups.value.map(g => g.id))
+    items.value = items.value.map(i => {
+      if (!i.groupId || known.has(i.groupId)) return i
+      const { groupId: _gone, ...rest } = i
+      return rest as FinancialItem
+    })
+    groups.value = repairGroups(groups.value)
     if (Array.isArray(plan?.scenarios)) scenarios.value = plan.scenarios
     if (typeof plan?.from === 'string') from.value = plan.from
     if (typeof plan?.to === 'string') to.value = plan.to
@@ -169,7 +277,7 @@ export const useProjectionStore = defineStore('projection', () => {
     // corrupt or unavailable storage — start fresh, non-fatal
   }
 
-  watch([items, scenarios, from, to, base, startingCash, dateOfBirth, showAge], () => {
+  watch([items, groups, scenarios, from, to, base, startingCash, dateOfBirth, showAge], () => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(toPlan()))
     } catch {
@@ -177,5 +285,5 @@ export const useProjectionStore = defineStore('projection', () => {
     }
   }, { deep: true })
 
-  return { items, scenarios, from, to, base, startingCash, dateOfBirth, showAge, result, loading, error, editingIndex, adding, formOpen, hasWarnings, runProjection, addItem, updateItem, removeItem, moveItem, startEdit, startAdd, cancelEdit, toPlan, applyPlan, exportPlan, importPlan }
+  return { items, groups, collapsedGroups, breakdownLevel, breakdownLevels, activeBreakdownLevel, toggleGroupCollapsed, itemName, addGroup, renameGroup, removeGroup, setGroupParent, setItemGroup, dropItem, dropGroup, scenarios, from, to, base, startingCash, dateOfBirth, showAge, result, loading, error, editingIndex, adding, formOpen, hasWarnings, runProjection, addItem, updateItem, removeItem, moveItem, startEdit, startAdd, cancelEdit, toPlan, applyPlan, exportPlan, importPlan }
 })

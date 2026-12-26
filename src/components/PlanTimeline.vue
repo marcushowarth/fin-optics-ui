@@ -4,6 +4,7 @@ import { useProjectionStore } from '../stores/projection'
 import type { FinancialItem, ItemType } from '../types'
 import { addMonths, clampYm, monthIndex, monthSpan, pxDeltaToMonths, shortMonthLabel } from '../timeline/dateMath'
 import { buildColumns, COLUMN_WIDTH_PX, GRANULARITIES, pxPerMonth, SNAP_MONTHS, type Granularity } from '../timeline/columnScale'
+import { buildTree, flattenRows } from '../lib/groups'
 import { computeItemSpan, hasContributionPhase, hasDrawdownPhase, isResizable, resizeItemEnd, shiftItemDates, type ItemSpan } from '../timeline/itemSpan'
 
 const store = useProjectionStore()
@@ -29,6 +30,13 @@ const granularity = ref<Granularity>('quarter')
 const pxPerMonthValue = computed(() => pxPerMonth(granularity.value))
 const columns = computed(() => buildColumns(store.from, store.to, granularity.value))
 const totalWidth = computed(() => monthSpan(store.from, store.to) * pxPerMonthValue.value)
+
+// Group headers and items as one list of rows, shared with the list view's
+// collapse state. Bars and labels still address items by their index in
+// store.items, so each item row looks that index up.
+const rows = computed(() => flattenRows(buildTree(store.groups, store.items), store.collapsedGroups))
+const indexOfItem = (item: FinancialItem) => store.items.findIndex(x => x.id === item.id)
+const indent = (depth: number) => ({ paddingLeft: `${0.4 + depth * 0.9}rem` })
 
 const itemPositions = computed(() => store.result?.nominal.itemPositions)
 const spans = computed<ItemSpan[]>(() =>
@@ -124,7 +132,15 @@ function onDragOver(i: number, e: DragEvent) {
   dragOverIndex.value = i
 }
 function onDrop(i: number) {
-  if (dragIndex.value !== null && dragIndex.value !== i) store.moveItem(dragIndex.value, i)
+  if (dragIndex.value !== null && dragIndex.value !== i) store.dropItem(dragIndex.value, { kind: 'item', index: i })
+  dragIndex.value = null
+  dragOverIndex.value = null
+}
+
+// A group header takes a dropped item into the group (groups themselves are
+// moved in the list view).
+function onGroupDrop(id: string) {
+  if (dragIndex.value !== null) store.dropItem(dragIndex.value, { kind: 'group', id })
   dragIndex.value = null
   dragOverIndex.value = null
 }
@@ -261,16 +277,32 @@ function itemTitle(item: FinancialItem): string {
     <div v-else class="timeline-grid">
       <div class="labels-col">
         <div class="corner-cell"></div>
-        <div
-          v-for="(item, i) in store.items" :key="i"
-          class="label-row"
-          :class="{ editing: store.editingIndex === i, dragging: dragIndex === i, 'drag-over': dragOverIndex === i && dragIndex !== i }"
-          @dragover="onDragOver(i, $event)" @drop="onDrop(i)" @dragend="onDragEnd"
-        >
-          <span class="handle" draggable="true" @dragstart="onDragStart(i, $event)" aria-label="Drag to reorder">⠿</span>
-          <span class="type-badge">{{ TYPE_LABELS[item.type] }}</span>
-          <span class="item-name">{{ item.name }}</span>
-        </div>
+        <template v-for="row in rows" :key="row.kind === 'group' ? `g-${row.group.id}` : `i-${row.item.id}`">
+          <div
+            v-if="row.kind === 'group'" class="label-row group-label" :style="indent(row.depth)"
+            @dragover.prevent @drop="onGroupDrop(row.group.id)"
+          >
+            <button
+              type="button" class="toggle" :aria-label="row.collapsed ? 'Expand group' : 'Collapse group'"
+              @click="store.toggleGroupCollapsed(row.group.id)"
+            >{{ row.collapsed ? '▸' : '▾' }}</button>
+            <span class="item-name">{{ row.group.name }}</span>
+            <span class="group-count">{{ row.itemCount }}</span>
+          </div>
+          <template v-else>
+            <div
+              v-for="{ item, i } in [{ item: row.item, i: indexOfItem(row.item) }]" :key="i"
+              class="label-row"
+              :class="{ editing: store.editingIndex === i, dragging: dragIndex === i, 'drag-over': dragOverIndex === i && dragIndex !== i }"
+              :style="indent(row.depth)"
+              @dragover="onDragOver(i, $event)" @drop="onDrop(i)" @dragend="onDragEnd"
+            >
+              <span class="handle" draggable="true" @dragstart="onDragStart(i, $event)" aria-label="Drag to reorder">⠿</span>
+              <span class="type-badge">{{ TYPE_LABELS[item.type] }}</span>
+              <span class="item-name">{{ item.name }}</span>
+            </div>
+          </template>
+        </template>
       </div>
 
       <div class="scroll-area">
@@ -283,8 +315,11 @@ function itemTitle(item: FinancialItem): string {
           </div>
 
           <div class="bars-area" :style="{ '--col-width': `${COLUMN_WIDTH_PX[granularity]}px` }">
+            <template v-for="row in rows" :key="row.kind === 'group' ? `g-${row.group.id}` : `i-${row.item.id}`">
+            <div v-if="row.kind === 'group'" class="timeline-row group-bars"></div>
+            <template v-else>
             <div
-              v-for="(item, i) in store.items" :key="i"
+              v-for="{ item, i } in [{ item: row.item, i: indexOfItem(row.item) }]" :key="i"
               class="timeline-row"
               :class="{ 'drag-over': dragOverIndex === i && dragIndex !== i }"
               @dragover="onDragOver(i, $event)" @drop="onDrop(i)" @dragend="onDragEnd"
@@ -316,6 +351,8 @@ function itemTitle(item: FinancialItem): string {
                 ></div>
               </div>
             </div>
+            </template>
+            </template>
           </div>
         </div>
       </div>
@@ -378,6 +415,10 @@ summary {
   overflow: hidden;
 }
 .label-row.editing { background: #eef6f0; }
+.label-row.group-label { background: #f7f7f7; font-weight: 600; }
+.label-row .toggle { background: none; border: none; cursor: pointer; color: #666; padding: 0; font-size: 0.8rem; }
+.group-count { margin-left: auto; color: #999; font-weight: 400; font-size: 0.72rem; }
+.timeline-row.group-bars { background: #f7f7f7; }
 .label-row.dragging { opacity: 0.4; }
 .label-row.drag-over { border-top: 2px solid #1a5c3a; }
 .handle { cursor: grab; color: #ccc; user-select: none; font-size: 0.85rem; flex-shrink: 0; }

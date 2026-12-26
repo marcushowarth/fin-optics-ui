@@ -253,7 +253,7 @@ watch(() => store.result, () => positionNetWorthBelowCash())
     <!-- Adding and editing both open the same form in a modal, so the
          full field set gets room without cramping the grid/left column. -->
     <Teleport v-if="store.formOpen" to="body">
-      <div class="modal-backdrop" @click.self="store.cancelEdit">
+      <div class="modal-backdrop">
         <ItemForm />
       </div>
     </Teleport>

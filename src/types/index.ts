@@ -19,6 +19,13 @@ export interface AssetItem extends FinancialItemBase {
   saleDate?: string
 }
 
+// A holding inside a tranche while importing from a sheet. Not stored on items:
+// the tranche investment keeps the sum as its value and the names as its description.
+export interface TrancheHolding {
+  name: string
+  value: number
+}
+
 export interface InvestmentItem extends FinancialItemBase {
   type: 'investment'
   start: string
@@ -31,6 +38,10 @@ export interface InvestmentItem extends FinancialItemBase {
   drawdownStart?: string
   monthlyDrawdown?: number
   drawdownGrowthRate?: number
+  // Set by the holdings import: the wrapper (ISA, SIPP) and tranche this
+  // investment came from, so a re-import finds it again.
+  wrapper?: string
+  tranche?: string
 }
 
 export interface IncomeItem extends FinancialItemBase {

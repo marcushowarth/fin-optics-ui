@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useProjectionStore } from '../stores/projection'
+import HoldingsImportWizard from './HoldingsImportWizard.vue'
 
 const store = useProjectionStore()
 const fileInput = ref<HTMLInputElement | null>(null)
 const importError = ref<string | null>(null)
+const wizardOpen = ref(false)
 
 function exportPlan() {
   const blob = new Blob([store.exportPlan()], { type: 'application/json' })
@@ -40,6 +42,7 @@ async function onFileChange(e: Event) {
   <div class="plan-toolbar">
     <button class="plan-btn" :disabled="store.items.length === 0" @click="exportPlan">Export Plan</button>
     <button class="plan-btn" @click="triggerImport">Import Plan</button>
+    <button class="plan-btn" @click="wizardOpen = true">Import Holdings</button>
     <input
       ref="fileInput"
       type="file"
@@ -48,6 +51,11 @@ async function onFileChange(e: Event) {
       @change="onFileChange"
     />
     <span v-if="importError" class="import-error">{{ importError }}</span>
+    <Teleport v-if="wizardOpen" to="body">
+      <div class="modal-backdrop">
+        <HoldingsImportWizard @close="wizardOpen = false" />
+      </div>
+    </Teleport>
   </div>
 </template>
 

@@ -154,10 +154,16 @@ export function groupOptions(groups: ItemGroup[]): { id: string; name: string; d
   return out
 }
 
-/** Repair a group list that came from outside (a plan file): unknown parents, parent loops and anything past the depth cap go to the top level. */
+/** Repair a group list that came from outside (a plan file): repeated ids get fresh ones (the first keeps it); unknown parents, parent loops and anything past the depth cap go to the top level. */
 export function repairGroups(groups: ItemGroup[]): ItemGroup[] {
   const known = new Set(groups.map(g => g.id))
-  const work = groups.map(g => (g.parentId && known.has(g.parentId) ? { ...g } : withoutParent(g)))
+  const used = new Set<string>()
+  const work = groups.map(g => {
+    const copy = g.parentId && known.has(g.parentId) ? { ...g } : withoutParent(g)
+    if (used.has(copy.id)) copy.id = newId()
+    used.add(copy.id)
+    return copy
+  })
   const map = byId(work)
   for (const g of work) {
     const seen = new Set<string>([g.id])

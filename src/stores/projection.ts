@@ -219,7 +219,12 @@ export const useProjectionStore = defineStore('projection', () => {
         items.value = plan.items
       }
       // Plans from before ids existed: give every item one.
-      items.value = items.value.map(i => (i.id ? i : { ...i, id: newId() }))
+      const used = new Set<string>()
+      items.value = items.value.map(i => {
+        const out = i.id && !used.has(i.id) ? i : { ...i, id: newId() }
+        used.add(out.id)
+        return out
+      })
     }
     if (Array.isArray(plan?.groups)) {
       groups.value = plan.groups.filter(g => g && typeof g.id === 'string' && typeof g.name === 'string')

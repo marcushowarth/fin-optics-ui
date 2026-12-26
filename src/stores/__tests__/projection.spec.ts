@@ -181,6 +181,33 @@ describe('loading a plan with a broken group tree', () => {
     ])
     expect(store.groups.map(g => groupDepth(store.groups, g.id))).toEqual([1, 2, 3, 1])
   })
+
+  it('gives a repeated group or item id a fresh one, keeping the first', () => {
+    const store = useProjectionStore()
+    const item = { type: 'expenditure', name: 'x', description: '', start: '2026-01', monthlyAmount: 1, annualGrowthRate: 0 }
+    store.applyPlan({
+      version: 3,
+      groups: [{ id: 'g', name: 'First' }, { id: 'g', name: 'Second' }],
+      items: [{ ...item, id: 'i', groupId: 'g' }, { ...item, id: 'i' }] as never,
+    })
+    expect(new Set(store.groups.map(g => g.id)).size).toBe(2)
+    expect(store.groups[0].id).toBe('g')
+    expect(new Set(store.items.map(i => i.id)).size).toBe(2)
+    expect(store.items[0].id).toBe('i')
+    expect(store.items[0].groupId).toBe('g')
+  })
+})
+
+describe('collapsed groups', () => {
+  it('are view state: toggled in the store, not saved in the plan', () => {
+    const store = useProjectionStore()
+    store.applyPlan({ version: 3, groups: [{ id: 'g', name: 'G' }], items: [] })
+    store.toggleGroupCollapsed('g')
+    expect(store.collapsedGroups.has('g')).toBe(true)
+    expect(JSON.stringify(store.toPlan())).not.toMatch(/collapsed/i)
+    store.toggleGroupCollapsed('g')
+    expect(store.collapsedGroups.has('g')).toBe(false)
+  })
 })
 
 describe('dropping onto groups', () => {

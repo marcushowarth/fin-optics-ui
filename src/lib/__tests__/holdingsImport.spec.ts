@@ -126,6 +126,13 @@ describe('applyHoldingsImport', () => {
     expect(out.items[1]).toMatchObject({ name: 'ISA Gold', startValue: 300, description: 'Bar' })
   })
 
+  it('with two groups of the same name, uses the first and makes no new group', () => {
+    const groups = [{ id: 'g1', name: 'ISA' }, { id: 'g2', name: 'ISA' }]
+    const out = applyHoldingsImport([], groups, holdings, opts)
+    expect(out.groups).toEqual(groups)
+    expect(out.items.every(i => i.groupId === 'g1')).toBe(true)
+  })
+
   it('uses an existing group of that name, wherever it sits', () => {
     const groups = [{ id: 'r', name: 'Retirement' }, { id: 'g', name: 'ISA', parentId: 'r' }]
     const out = applyHoldingsImport([], groups, holdings, opts)

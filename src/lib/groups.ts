@@ -119,6 +119,12 @@ export function groupTotals(groups: ItemGroup[], items: FinancialItem[], positio
   return out
 }
 
+// The earliest month of a series and its value, or null when it has none.
+export function firstMonthValue(series: Series | undefined | null): { month: string; value: number } | null {
+  const months = Object.keys(series ?? {}).sort()
+  return months.length ? { month: months[0], value: series![months[0]] } : null
+}
+
 export function itemCount(node: GroupNode): number {
   return node.items.length + node.children.reduce((n, c) => n + itemCount(c), 0)
 }

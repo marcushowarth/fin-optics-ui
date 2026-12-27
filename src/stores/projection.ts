@@ -4,10 +4,11 @@ import { fetchProjection } from '../api/projection'
 import type { FinancialItem, ItemGroup, ProjectionResponse, ScenarioDefinition } from '../types'
 import { migrateWrappers } from '../lib/holdingsImport'
 import { breakdownLevels as breakdownLevelsOf } from '../lib/breakdown'
+import { cleanChanges, clearTarget } from '../lib/changes'
 import { canSetParent, createGroup, newId, removeGroup as removeGroupFrom, repairGroups } from '../lib/groups'
 
 const STORAGE_KEY = 'fin-optics:plan'
-const PLAN_VERSION = 3
+const PLAN_VERSION = 4
 
 // The portable shape of a plan — items + assumptions. Shared by localStorage
 // auto-save and JSON file import/export, so a saved file and a refresh restore
@@ -50,6 +51,8 @@ export const useProjectionStore = defineStore('projection', () => {
   const result = ref<ProjectionResponse | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
+  // A short message about something the store did on its own (shown until dismissed).
+  const notice = ref<string | null>(null)
   const editingIndex = ref<number | null>(null)
   const adding = ref(false)
 
@@ -72,10 +75,21 @@ export const useProjectionStore = defineStore('projection', () => {
         scenarios: scenarios.value,
       })
     } catch (e) {
-      error.value = e instanceof Error ? e.message : 'Projection failed'
+      error.value = apiMessage(e) ?? (e instanceof Error ? e.message : 'Projection failed')
     } finally {
       loading.value = false
     }
+  }
+
+  // The API explains a rejected plan in `error`, in terms of item names, which are our ids.
+  function apiMessage(e: unknown): string | null {
+    const text = (e as { response?: { data?: { error?: unknown } } })?.response?.data?.error
+    if (typeof text !== 'string') return null
+    return items.value.reduce((msg, i) => msg.split(i.id).join(i.name), text)
+  }
+
+  function dismissNotice() {
+    notice.value = null
   }
 
   // Name to show for an id in results (falls back to the id itself).
@@ -156,7 +170,15 @@ export const useProjectionStore = defineStore('projection', () => {
   }
 
   function removeItem(index: number) {
-    items.value.splice(index, 1)
+    const [removed] = items.value.splice(index, 1)
+    notice.value = null
+    if (removed) {
+      const { items: updated, cleared } = clearTarget(items.value, removed.id)
+      if (cleared > 0) {
+        items.value = updated
+        notice.value = `${cleared} sale${cleared === 1 ? '' : 's'} that went into "${removed.name}" now go to cash`
+      }
+    }
     if (editingIndex.value === index) editingIndex.value = null
     else if (editingIndex.value !== null && editingIndex.value > index) editingIndex.value--
   }
@@ -237,6 +259,7 @@ export const useProjectionStore = defineStore('projection', () => {
     } else if (Array.isArray(plan?.items)) {
       groups.value = []
     }
+    items.value = cleanChanges(items.value)
     // Plans imported before groups existed tagged items with a wrapper; make those groups.
     const migrated = migrateWrappers(items.value, groups.value)
     items.value = migrated.items
@@ -285,5 +308,5 @@ export const useProjectionStore = defineStore('projection', () => {
     }
   }, { deep: true })
 
-  return { items, groups, collapsedGroups, breakdownLevel, breakdownLevels, activeBreakdownLevel, toggleGroupCollapsed, itemName, addGroup, renameGroup, removeGroup, setGroupParent, setItemGroup, dropItem, dropGroup, scenarios, from, to, base, startingCash, dateOfBirth, showAge, result, loading, error, editingIndex, adding, formOpen, hasWarnings, runProjection, addItem, updateItem, removeItem, moveItem, startEdit, startAdd, cancelEdit, toPlan, applyPlan, exportPlan, importPlan }
+  return { notice, dismissNotice, items, groups, collapsedGroups, breakdownLevel, breakdownLevels, activeBreakdownLevel, toggleGroupCollapsed, itemName, addGroup, renameGroup, removeGroup, setGroupParent, setItemGroup, dropItem, dropGroup, scenarios, from, to, base, startingCash, dateOfBirth, showAge, result, loading, error, editingIndex, adding, formOpen, hasWarnings, runProjection, addItem, updateItem, removeItem, moveItem, startEdit, startAdd, cancelEdit, toPlan, applyPlan, exportPlan, importPlan }
 })

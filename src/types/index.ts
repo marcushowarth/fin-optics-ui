@@ -37,6 +37,25 @@ export interface TrancheHolding {
   value: number
 }
 
+// A dated change to an investment. A sale takes either an amount or a percentage
+// of the pot; `target` is the id of another investment that receives the money
+// (absent: the cash position). A drawdown change sets the monthly drawdown from its date.
+export interface SaleChange {
+  kind: 'sale'
+  date: string
+  amount?: number
+  percent?: number
+  target?: string
+}
+
+export interface DrawdownChange {
+  kind: 'drawdown'
+  date: string
+  monthlyDrawdown: number
+}
+
+export type InvestmentChange = SaleChange | DrawdownChange
+
 export interface InvestmentItem extends FinancialItemBase {
   type: 'investment'
   start: string
@@ -52,6 +71,7 @@ export interface InvestmentItem extends FinancialItemBase {
   // Set by the holdings import: the tranche this investment came from. With its
   // group it lets a re-import find the investment again.
   tranche?: string
+  changes?: InvestmentChange[]
 }
 
 export interface IncomeItem extends FinancialItemBase {

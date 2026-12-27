@@ -7,6 +7,7 @@ import type {
   IncomeItem, ExpenditureItem, LiabilityItem, FinancialEventItem, FinancialItem,
 } from '../types'
 import { STEP_LARGE, STEP_MEDIUM, STEP_SMALL } from '../lib/amountStep'
+import { newId, groupOptions } from '../lib/groups'
 
 const store = useProjectionStore()
 
@@ -16,6 +17,8 @@ const todayYM = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(
 const type = ref<ItemType>('income')
 const name = ref('')
 const description = ref('')
+const groupId = ref('')
+const groupChoices = computed(() => groupOptions(store.groups))
 
 // Shared date fields
 const start = ref(todayYM)
@@ -131,6 +134,7 @@ const isValid = computed(() => {
 
 function reset() {
   name.value = ''
+  groupId.value = ''
   description.value = ''
   start.value = todayYM
   end.value = ''
@@ -164,6 +168,7 @@ function load(item: FinancialItem) {
   type.value = item.type
   name.value = item.name
   description.value = item.description
+  groupId.value = item.groupId ?? ''
   switch (item.type) {
     case 'asset':
       start.value = item.start
@@ -233,7 +238,13 @@ function submit() {
   if (!isValid.value) return
   let item: FinancialItem
 
-  const base = { name: name.value.trim(), description: description.value.trim() }
+  const prev = store.editingIndex !== null ? store.items[store.editingIndex] : undefined
+  const base = {
+    id: prev?.id ?? newId(),
+    name: name.value.trim(),
+    description: description.value.trim(),
+    ...(groupId.value ? { groupId: groupId.value } : {}),
+  }
 
   switch (type.value) {
     case 'asset': {
@@ -251,10 +262,8 @@ function submit() {
       if (drawdownStart.value) inv.drawdownStart = drawdownStart.value
       if (monthlyDrawdown.value !== '') inv.monthlyDrawdown = +monthlyDrawdown.value
       if (drawdownGrowthRate.value !== '') inv.drawdownGrowthRate = +drawdownGrowthRate.value / 100
-      // The form has no fields for the wrapper and tranche the holdings import set; carry them over.
-      const prev = store.editingIndex !== null ? store.items[store.editingIndex] : undefined
+      // The form has no fields for the tranche the holdings import set; carry it over.
       if (prev?.type === 'investment') {
-        if (prev.wrapper) inv.wrapper = prev.wrapper
         if (prev.tranche) inv.tranche = prev.tranche
       }
       item = inv
@@ -315,6 +324,13 @@ function submit() {
       <div class="row">
         <label>Description</label>
         <input v-model="description" type="text" placeholder="Optional" />
+      </div>
+      <div class="row">
+        <label>Group</label>
+        <select v-model="groupId">
+          <option value="">None</option>
+          <option v-for="o in groupChoices" :key="o.id" :value="o.id">{{ '\u00A0\u00A0'.repeat(o.depth) }}{{ o.name }}</option>
+        </select>
       </div>
     </div>
 

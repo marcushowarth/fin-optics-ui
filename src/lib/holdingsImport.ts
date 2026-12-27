@@ -1,4 +1,5 @@
-import type { FinancialItem, InvestmentItem, TrancheHolding } from '../types'
+import type { FinancialItem, InvestmentItem, ItemGroup, TrancheHolding } from '../types'
+import { createGroup, newId } from './groups'
 
 // Reads holdings pasted from a spreadsheet (tab-separated) or loaded from a
 // CSV file. Pure functions, no I/O.
@@ -84,27 +85,36 @@ export function groupTranches(holdings: Holding[]): { tranches: Tranche[]; total
   return { tranches, total }
 }
 
-export interface ImportOptions { wrapper: string; start: string; annualGrowthRate: number }
+export interface ImportOptions { group: string; start: string; annualGrowthRate: number }
 
-const isTrancheOf = (i: FinancialItem, wrapper: string, tranche: string): i is InvestmentItem =>
-  i.type === 'investment' && i.wrapper === wrapper && i.tranche === tranche
+// A group is found by name, wherever it sits; a new name makes a top-level group.
+function findOrCreateGroup(groups: ItemGroup[], name: string): { groups: ItemGroup[]; group: ItemGroup } {
+  const found = groups.find(g => g.name === name)
+  if (found) return { groups, group: found }
+  const group = createGroup(groups, name, null) as ItemGroup
+  return { groups: [...groups, group], group }
+}
 
-// One investment per tranche. An existing investment for the same wrapper and
-// tranche (found by those tags, so renaming it is fine) gets the new value and
-// description and keeps its growth, contribution, timing and drawdown. start and
-// annualGrowthRate apply only to a new one.
+const isTrancheOf = (i: FinancialItem, groupId: string, tranche: string): i is InvestmentItem =>
+  i.type === 'investment' && i.groupId === groupId && i.tranche === tranche
+
+// One investment per tranche, inside the named group. An existing investment in
+// that group for the same tranche (found by those two, so renaming it is fine)
+// gets the new value and description and keeps its growth, contribution, timing
+// and drawdown. start and annualGrowthRate apply only to a new one.
 export function applyHoldingsImport(
-  items: FinancialItem[], holdings: Holding[], opts: ImportOptions,
-): FinancialItem[] {
+  items: FinancialItem[], groups: ItemGroup[], holdings: Holding[], opts: ImportOptions,
+): { items: FinancialItem[]; groups: ItemGroup[] } {
+  const made = findOrCreateGroup(groups, opts.group)
   let out = items
   for (const t of groupTranches(holdings).tranches) {
     const description = t.holdings.map(h => h.name).join(', ')
-    const index = out.findIndex(i => isTrancheOf(i, opts.wrapper, t.name))
+    const index = out.findIndex(i => isTrancheOf(i, made.group.id, t.name))
     if (index === -1) {
       const created: InvestmentItem = {
-        type: 'investment', name: `${opts.wrapper} ${t.name}`, description,
+        type: 'investment', id: newId(), name: `${opts.group} ${t.name}`, description,
         start: opts.start, startValue: t.value, annualGrowthRate: opts.annualGrowthRate,
-        wrapper: opts.wrapper, tranche: t.name,
+        groupId: made.group.id, tranche: t.name,
       }
       out = [...out, created]
     } else {
@@ -112,17 +122,34 @@ export function applyHoldingsImport(
       out = out.map((it, i) => (i === index ? updated : it))
     }
   }
-  return out
+  return { items: out, groups: made.groups }
 }
 
-// Tranches of this wrapper already on the plan that the import doesn't contain.
-// They are left as they are; the wizard says so.
-export function staleTranches(items: FinancialItem[], holdings: Holding[], wrapper: string): string[] {
+// Tranches of the named group already on the plan that the import doesn't
+// contain. They are left as they are; the wizard says so.
+export function staleTranches(items: FinancialItem[], groups: ItemGroup[], holdings: Holding[], groupName: string): string[] {
+  const group = groups.find(g => g.name === groupName)
+  if (!group) return []
   const present = new Set(groupTranches(holdings).tranches.map(t => t.name))
   return items
-    .filter((i): i is InvestmentItem => i.type === 'investment' && i.wrapper === wrapper && !!i.tranche)
+    .filter((i): i is InvestmentItem => i.type === 'investment' && i.groupId === group.id && !!i.tranche)
     .map(i => i.tranche as string)
     .filter(t => !present.has(t))
+}
+
+// Plans imported before groups existed tagged each item with a `wrapper`. Turn
+// each wrapper into a group (reusing one of that name) and drop the tag.
+export function migrateWrappers(items: FinancialItem[], groups: ItemGroup[]): { items: FinancialItem[]; groups: ItemGroup[] } {
+  let gs = groups
+  const out = items.map(i => {
+    const { wrapper, ...rest } = i as FinancialItem & { wrapper?: string }
+    if (wrapper === undefined) return i
+    if (rest.groupId || !wrapper) return rest as FinancialItem
+    const made = findOrCreateGroup(gs, wrapper)
+    gs = made.groups
+    return { ...rest, groupId: made.group.id } as FinancialItem
+  })
+  return { items: out, groups: gs }
 }
 
 // Illustrative only: made-up amounts, not advice.

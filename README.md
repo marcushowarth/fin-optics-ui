@@ -37,6 +37,7 @@ calculation engine.
   groups have ids, so names can repeat and be edited; the API gets each item's id
   as its name and stays unaware of groups
 - **Breakdown by group** — the Net Worth and Cash Position breakdowns can group by level: by item, top-level groups, or deeper levels (offered only for the depths in use). A group series sums everything beneath it; an item above the chosen level stays its own series, so the stack always adds up. One choice drives both charts
+- **Dated changes to an investment** — the last step of an investment's form lists changes by date: a sale (a fixed amount or a percentage of the pot, paid to cash or into another investment, such as a cash tranche in the same group) or a new monthly drawdown from a date. Removing an investment that sales pay into sends those sales to cash and says so. Needs an API that accepts `changes`
 - **Import holdings** — paste rows from a planning sheet (or load a CSV with
   `Tranche, Name, Value`) into a group (e.g. ISA, SIPP; a new name makes a new
   group). Each tranche becomes its own investment in it: value is the sum of its

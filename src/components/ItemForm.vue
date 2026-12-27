@@ -555,13 +555,19 @@ input, select {
 
 .changes-step .hint { margin: 0 0 0.75rem; font-size: 0.85rem; opacity: 0.75; }
 .change-row {
-  display: grid;
-  grid-template-columns: 5.5rem minmax(8rem, 1fr) 3.5rem 6rem minmax(8rem, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
   align-items: center;
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.6rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
 }
-.change-row .change-kind { font-weight: 600; font-size: 0.85rem; }
+.change-row .change-date { flex: 0 0 9rem; }
+.change-row .change-mode { flex: 0 0 4rem; width: 4rem; }
+.change-row .change-value { flex: 0 0 6rem; width: 6rem; }
+.change-row .change-target { flex: 1 1 10rem; min-width: 0; }
+.change-row .change-kind { font-weight: 600; font-size: 0.85rem; width: 5rem; }
 .change-row .remove-change { background: none; border: none; cursor: pointer; opacity: 0.6; }
 .change-row .remove-change:hover { opacity: 1; }
 .change-add { display: flex; gap: 0.5rem; }

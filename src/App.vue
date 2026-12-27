@@ -216,6 +216,10 @@ watch(() => store.result, () => positionNetWorthBelowCash())
       </button>
       <a v-if="layout.isCustomized" class="reset-layout-link" @click="onResetLayout">Reset layout</a>
       <p v-if="store.error" class="error inline-error">{{ store.error }}</p>
+      <p v-if="store.notice" class="notice inline-error" role="status">
+        {{ store.notice }}
+        <button type="button" class="notice-dismiss" @click="store.dismissNotice">Dismiss</button>
+      </p>
     </div>
 
     <div
@@ -283,6 +287,8 @@ h1 { margin: 0 0 0.25rem; }
 }
 .run-btn:disabled { background: #999; cursor: not-allowed; }
 .error { color: #c00; font-size: 0.9rem; }
+.notice { color: #8a5a00; font-size: 0.9rem; }
+.notice-dismiss { margin-left: 0.5rem; background: none; border: none; color: inherit; text-decoration: underline; cursor: pointer; font-size: inherit; }
 .reset-layout-link { color: #3a7bc8; cursor: pointer; text-decoration: none; font-size: 0.85rem; }
 .reset-layout-link:hover { text-decoration: underline; }
 

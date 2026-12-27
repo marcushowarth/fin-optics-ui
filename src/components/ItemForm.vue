@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useProjectionStore } from '../stores/projection'
 import MonthPicker from './MonthPicker.vue'
 import type {
-  ItemType, AssetItem, InvestmentItem,
+  ItemType, AssetItem, InvestmentItem, InvestmentChange,
   IncomeItem, ExpenditureItem, LiabilityItem, FinancialEventItem, FinancialItem,
 } from '../types'
 import { STEP_LARGE, STEP_MEDIUM, STEP_SMALL } from '../lib/amountStep'
@@ -37,6 +37,56 @@ const contributionEnd = ref('')
 const drawdownStart = ref('')
 const monthlyDrawdown = ref<number | ''>('')
 const drawdownGrowthRate = ref<number | ''>('')
+
+// Investment dated changes (a sale, or a new monthly drawdown from a date). Each row
+// is a draft: `value` is the sale's amount or percent (per `mode`), or the new drawdown.
+interface ChangeRow {
+  key: number
+  kind: 'sale' | 'drawdown'
+  date: string
+  mode: 'amount' | 'percent'
+  value: number | ''
+  target: string
+}
+let rowKey = 0
+const changeRows = ref<ChangeRow[]>([])
+
+function addChange(kind: 'sale' | 'drawdown') {
+  changeRows.value.push({ key: rowKey++, kind, date: '', mode: 'amount', value: '', target: '' })
+}
+
+function rowOf(c: InvestmentChange): ChangeRow {
+  return c.kind === 'sale'
+    ? { key: rowKey++, kind: 'sale', date: c.date, mode: c.percent !== undefined ? 'percent' : 'amount',
+        value: c.percent ?? c.amount ?? '', target: c.target ?? '' }
+    : { key: rowKey++, kind: 'drawdown', date: c.date, mode: 'amount', value: c.monthlyDrawdown, target: '' }
+}
+
+// Rows with no date or no amount are left out; a percentage is held to 0-100.
+function changesOf(rows: ChangeRow[]): InvestmentChange[] {
+  const out: InvestmentChange[] = []
+  for (const r of rows) {
+    if (!r.date || r.value === '' || !(+r.value >= 0)) continue
+    if (r.kind === 'drawdown') out.push({ kind: 'drawdown', date: r.date, monthlyDrawdown: +r.value })
+    else out.push({
+      kind: 'sale', date: r.date,
+      ...(r.mode === 'percent' ? { percent: Math.min(100, +r.value) } : { amount: +r.value }),
+      ...(r.target ? { target: r.target } : {}),
+    })
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date))
+}
+
+// Other investments a sale can pay into, labelled with their group.
+const targetChoices = computed(() => {
+  const self = store.editingIndex !== null ? store.items[store.editingIndex]?.id : undefined
+  return store.items
+    .filter(i => i.type === 'investment' && i.id !== self)
+    .map(i => {
+      const group = store.groups.find(g => g.id === i.groupId)
+      return { id: i.id, label: group ? `${group.name} · ${i.name}` : i.name }
+    })
+})
 
 // Income / Expenditure
 const monthlyAmount = ref<number | ''>('')
@@ -83,7 +133,7 @@ const step = ref(0)
 
 const steps = computed<string[]>(() =>
   type.value === 'investment'
-    ? ['basics', 'amounts', 'contribution', 'drawdown']
+    ? ['basics', 'amounts', 'contribution', 'drawdown', 'changes']
     : ['basics', 'timing', 'amounts'],
 )
 
@@ -112,6 +162,7 @@ const STEP_TITLES: Record<string, string> = {
   amounts:      'Amounts',
   contribution: 'Contribution',
   drawdown:     'Drawdown',
+  changes:      'Dated changes',
 }
 
 const isValid = computed(() => {
@@ -148,6 +199,7 @@ function reset() {
   drawdownStart.value = ''
   monthlyDrawdown.value = ''
   drawdownGrowthRate.value = ''
+  changeRows.value = []
   monthlyAmount.value = ''
   balance.value = ''
   annualInterestRate.value = ''
@@ -187,6 +239,7 @@ function load(item: FinancialItem) {
       drawdownStart.value = item.drawdownStart ?? ''
       monthlyDrawdown.value = item.monthlyDrawdown ?? ''
       drawdownGrowthRate.value = item.drawdownGrowthRate !== undefined ? toPercent(item.drawdownGrowthRate) : ''
+      changeRows.value = (item.changes ?? []).map(rowOf)
       break
     case 'income':
       start.value = item.start
@@ -262,6 +315,8 @@ function submit() {
       if (drawdownStart.value) inv.drawdownStart = drawdownStart.value
       if (monthlyDrawdown.value !== '') inv.monthlyDrawdown = +monthlyDrawdown.value
       if (drawdownGrowthRate.value !== '') inv.drawdownGrowthRate = +drawdownGrowthRate.value / 100
+      const changes = changesOf(changeRows.value)
+      if (changes.length > 0) inv.changes = changes
       // The form has no fields for the tranche the holdings import set; carry it over.
       if (prev?.type === 'investment') {
         if (prev.tranche) inv.tranche = prev.tranche
@@ -397,10 +452,36 @@ function submit() {
     </div>
 
     <!-- Step: drawdown (Investment only) -->
-    <div v-else class="step">
+    <div v-else-if="currentStep === 'drawdown'" class="step">
       <div class="row"><label>Drawdown Start</label><MonthPicker v-model="drawdownStart" :min="start" /></div>
       <div class="row"><label>Monthly Drawdown (£)</label><input v-model.number="monthlyDrawdown" type="number" min="0" :step="STEP_SMALL" /></div>
       <div class="row"><label>Drawdown Growth Rate (%)</label><input v-model.number="drawdownGrowthRate" type="number" step="0.001" /></div>
+    </div>
+
+    <!-- Step: dated changes (Investment only) -->
+    <div v-else class="step changes-step">
+      <p class="hint">A sale takes money out of this investment on a date: a fixed amount or a percentage of what it holds, paid to cash or into another investment. A drawdown change sets a new monthly drawdown from its date.</p>
+      <div v-for="(c, i) in changeRows" :key="c.key" class="change-row">
+        <span class="change-kind">{{ c.kind === 'sale' ? 'Sale' : 'Drawdown' }}</span>
+        <MonthPicker v-model="c.date" :min="start" class="change-date" />
+        <template v-if="c.kind === 'sale'">
+          <select v-model="c.mode" class="change-mode" aria-label="Amount or percentage">
+            <option value="amount">£</option>
+            <option value="percent">%</option>
+          </select>
+          <input v-model.number="c.value" class="change-value" type="number" min="0" :step="c.mode === 'percent' ? 1 : STEP_SMALL" aria-label="Sale size" />
+          <select v-model="c.target" class="change-target" aria-label="Proceeds go to">
+            <option value="">Cash</option>
+            <option v-for="t in targetChoices" :key="t.id" :value="t.id">{{ t.label }}</option>
+          </select>
+        </template>
+        <input v-else v-model.number="c.value" class="change-value" type="number" min="0" :step="STEP_SMALL" aria-label="New monthly drawdown (£)" />
+        <button type="button" class="remove-change" aria-label="Remove change" @click="changeRows.splice(i, 1)">✕</button>
+      </div>
+      <div class="row change-add">
+        <button type="button" class="ghost add-sale" @click="addChange('sale')">+ Sale</button>
+        <button type="button" class="ghost add-drawdown" @click="addChange('drawdown')">+ Drawdown change</button>
+      </div>
     </div>
 
     <div class="nav">
@@ -471,4 +552,17 @@ input, select {
 .nav .done:hover { color: #1a5c3a; }
 .nav button:disabled { background: #eee; color: #bbb; cursor: not-allowed; }
 .nav .next:disabled, .nav .add:disabled { background: #ccc; color: #fff; }
+
+.changes-step .hint { margin: 0 0 0.75rem; font-size: 0.85rem; opacity: 0.75; }
+.change-row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(8rem, 1fr) 3.5rem 6rem minmax(8rem, 1fr) auto;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+.change-row .change-kind { font-weight: 600; font-size: 0.85rem; }
+.change-row .remove-change { background: none; border: none; cursor: pointer; opacity: 0.6; }
+.change-row .remove-change:hover { opacity: 1; }
+.change-add { display: flex; gap: 0.5rem; }
 </style>

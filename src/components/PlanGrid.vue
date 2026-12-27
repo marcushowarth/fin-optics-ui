@@ -4,7 +4,8 @@ import { useProjectionStore } from '../stores/projection'
 import type { ItemType, FinancialItem } from '../types'
 import { itemDetails, type DetailRow } from '../lib/itemDetails'
 import { AMOUNT_STEP } from '../lib/amountStep'
-import { MAX_GROUP_DEPTH, buildTree, canSetParent, flattenRows } from '../lib/groups'
+import { MAX_GROUP_DEPTH, buildTree, canSetParent, firstMonthValue, flattenRows, groupTotals } from '../lib/groups'
+import { formatCurrency } from '../format'
 
 const store = useProjectionStore()
 
@@ -48,6 +49,17 @@ function onNumber(i: number, name: string | null, e: Event) {
 
 // --- Groups: rows are a flattened tree (group header, its items, subgroups) ---
 const rows = computed(() => flattenRows(buildTree(store.groups, store.items), store.collapsedGroups))
+
+// Roll-up on each group header: what the group and everything beneath it is
+// worth, and its net monthly flow, both in the first projected month.
+const totals = computed(() => {
+  const n = store.result?.nominal
+  const t = groupTotals(store.groups, store.items, n?.itemPositions, n?.itemFlows)
+  return Object.fromEntries(store.groups.map(g => [g.id, {
+    value: firstMonthValue(t[g.id].positions),
+    flow: firstMonthValue(t[g.id].flows),
+  }]))
+})
 const indexOfItem = (item: FinancialItem) => store.items.findIndex(x => x.id === item.id)
 const indent = (depth: number) => ({ paddingLeft: `${depth * 1.1}rem` })
 
@@ -231,7 +243,11 @@ onUnmounted(() => clearTimeout(hoverTimer))
             <td :style="indent(row.depth)">
               <input class="cell name group-name" type="text" :value="row.group.name" @change="onGroupName(row.group.id, $event)" />
             </td>
-            <td class="num group-count">{{ row.itemCount }} item{{ row.itemCount === 1 ? '' : 's' }}</td>
+            <td class="num group-count">
+              <span v-if="totals[row.group.id]?.value" class="group-value" :title="`In ${totals[row.group.id].value!.month}`">{{ formatCurrency(totals[row.group.id].value!.value, 0) }}</span>
+              <span v-if="totals[row.group.id]?.flow" class="group-flow" :title="`In ${totals[row.group.id].flow!.month}`">{{ formatCurrency(totals[row.group.id].flow!.value, 0) }} a month</span>
+              <span class="group-items">{{ row.itemCount }} item{{ row.itemCount === 1 ? '' : 's' }}</span>
+            </td>
             <td class="actions">
               <template v-if="confirmingGroup === row.group.id">
                 <span class="confirm-text">Remove group?</span>
@@ -326,6 +342,8 @@ tr.editing { background: #eef6f0; }
 .no-group-row td { color: #888; font-size: 0.8rem; text-align: center; padding: 0.6rem; border-bottom: none; }
 .group-row .cell.group-name { font-weight: 600; }
 .group-count { color: #888; font-size: 0.8rem; }
+.group-count span { display: block; }
+.group-count .group-value { color: #222; font-size: 0.95rem; font-weight: 600; }
 .toggle { background: none; border: none; cursor: pointer; color: #666; padding: 0 0.3rem; }
 .actions button:disabled { color: #ddd; cursor: not-allowed; }
 tr.dragging { opacity: 0.4; }

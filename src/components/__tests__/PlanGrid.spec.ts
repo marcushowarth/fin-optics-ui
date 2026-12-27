@@ -143,3 +143,61 @@ describe('PlanGrid drag and drop', () => {
     expect(store.groups.find(g => g.id === 'a')?.parentId).toBe('b')
   })
 })
+
+describe('PlanGrid group roll-up totals', () => {
+  const groups = [{ id: 'p', name: 'Pensions' }, { id: 'c', name: 'Cash', parentId: 'p' }]
+  const inv = (id: string, groupId?: string) => ({
+    type: 'asset', id, name: id, description: '', start: '2026-01', startValue: 1, annualGrowthRate: 0,
+    ...(groupId ? { groupId } : {}),
+  }) as never
+  const withResult = (store: ReturnType<typeof useProjectionStore>, positions: Record<string, Record<string, number>>, flows: Record<string, Record<string, number>> = {}) => {
+    store.result = {
+      nominal: { netWorth: {}, cashPosition: {}, itemPositions: positions, itemFlows: flows, warnings: [] },
+      realTerms: null,
+    }
+  }
+
+  it('shows the value of everything beneath a group, subgroups included', async () => {
+    const { wrapper, store } = setup(groups, [inv('a', 'p'), inv('b', 'c'), inv('z')])
+    withResult(store, { a: { '2026-01': 1000, '2026-02': 1100 }, b: { '2026-01': 250 }, z: { '2026-01': 99999 } })
+    await wrapper.vm.$nextTick()
+    const [p, c] = groupRows(wrapper)
+    expect(p.find('.group-value').text()).toBe('£1,250')
+    expect(c.find('.group-value').text()).toBe('£250')
+  })
+
+  it('shows the monthly flow beside it, separately', async () => {
+    const { wrapper, store } = setup(groups, [inv('a', 'p'), inv('b', 'c')])
+    withResult(store, { a: { '2026-01': 1000 }, b: { '2026-01': 250 } }, { a: { '2026-01': -40 }, b: { '2026-01': 15 } })
+    await wrapper.vm.$nextTick()
+    const p = groupRows(wrapper)[0]
+    expect(p.find('.group-value').text()).toBe('£1,250')
+    expect(p.find('.group-flow').text()).toBe('-£25 a month')
+  })
+
+  it('still shows the totals when the group is collapsed', async () => {
+    const { wrapper, store } = setup(groups, [inv('a', 'p')])
+    withResult(store, { a: { '2026-01': 1000 } })
+    await wrapper.vm.$nextTick()
+    await wrapper.find('button.toggle').trigger('click')
+    expect(groupRows(wrapper)[0].find('.group-value').text()).toBe('£1,000')
+  })
+
+  it('shows no figure for a group with nothing to total', async () => {
+    const { wrapper, store } = setup(groups, [inv('a', 'p')])
+    expect(groupRows(wrapper)[0].find('.group-value').exists()).toBe(false)
+    withResult(store, {})
+    await wrapper.vm.$nextTick()
+    expect(groupRows(wrapper)[0].find('.group-value').exists()).toBe(false)
+    expect(groupRows(wrapper)[0].find('.group-flow').exists()).toBe(false)
+  })
+
+  it('changes when the projection changes', async () => {
+    const { wrapper, store } = setup(groups, [inv('a', 'p')])
+    withResult(store, { a: { '2026-01': 1000 } })
+    await wrapper.vm.$nextTick()
+    withResult(store, { a: { '2026-01': 2000 } })
+    await wrapper.vm.$nextTick()
+    expect(groupRows(wrapper)[0].find('.group-value').text()).toBe('£2,000')
+  })
+})

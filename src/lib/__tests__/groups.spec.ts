@@ -146,3 +146,16 @@ describe('groupOptions', () => {
     expect(groupOptions(groups).map(o => [o.id, o.depth])).toEqual([['a', 0], ['b', 1], ['x', 0]])
   })
 })
+
+import { firstMonthValue } from '../groups'
+
+describe('firstMonthValue', () => {
+  it('gives the earliest month in a series and its value', () => {
+    expect(firstMonthValue({ '2026-03': 30, '2026-01': 10, '2026-02': 20 })).toEqual({ month: '2026-01', value: 10 })
+  })
+
+  it('gives nothing for an empty or missing series', () => {
+    expect(firstMonthValue({})).toBeNull()
+    expect(firstMonthValue(undefined)).toBeNull()
+  })
+})

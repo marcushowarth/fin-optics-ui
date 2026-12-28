@@ -38,11 +38,11 @@ describe('startingCash', () => {
     expect(store.startingCash).toBe(0)
   })
 
-  it('round-trips through the plan at version 3', () => {
+  it('round-trips through the plan at version 4', () => {
     const store = useProjectionStore()
     store.startingCash = 5000
     const plan = store.toPlan()
-    expect(plan.version).toBe(3)
+    expect(plan.version).toBe(4)
     expect(plan.startingCash).toBe(5000)
 
     setActivePinia(createPinia())
@@ -272,5 +272,91 @@ describe('wrapper tags from before groups', () => {
     expect(store.groups.map(g => g.name)).toEqual(['ISA', 'SIPP'])
     expect(store.items.map(i => i.groupId)).toEqual([store.groups[0].id, store.groups[0].id, store.groups[1].id])
     expect(store.items.every(i => !('wrapper' in i))).toBe(true)
+  })
+})
+
+describe('dated changes to an investment', () => {
+  const isa = {
+    type: 'investment', id: 'isa', name: 'ISA', description: '',
+    start: '2026-01', startValue: 10000, annualGrowthRate: 0.05,
+  } as const
+  const cash = { ...isa, id: 'cash', name: 'ISA cash', startValue: 0, annualGrowthRate: 0 }
+  const sale = { kind: 'sale', date: '2027-06', percent: 25, target: 'cash' } as const
+  const stepDown = { kind: 'drawdown', date: '2030-01', monthlyDrawdown: 800 } as const
+
+  function loaded(...items: object[]) {
+    const store = useProjectionStore()
+    store.applyPlan({ items: items as never })
+    return store
+  }
+
+  it('saves and loads the changes with the plan', () => {
+    const store = loaded({ ...isa, changes: [sale, stepDown] }, cash)
+    const plan = store.toPlan()
+
+    setActivePinia(createPinia())
+    const fresh = useProjectionStore()
+    fresh.applyPlan(JSON.parse(JSON.stringify(plan)))
+    expect(fresh.items.find(i => i.id === 'isa')).toMatchObject({ changes: [sale, stepDown] })
+  })
+
+  it('loads an older plan with no changes', () => {
+    const store = loaded(isa)
+    expect(store.items[0]).not.toHaveProperty('changes')
+  })
+
+  it('drops a change of an unknown kind and keeps the rest', () => {
+    const store = loaded({ ...isa, changes: [{ kind: 'gift', date: '2027-01' }, stepDown] }, cash)
+    expect((store.items[0] as { changes: unknown[] }).changes).toEqual([stepDown])
+  })
+
+  it('sends a sale to cash when its target is missing, itself, or not an investment', () => {
+    const store = loaded({
+      ...isa,
+      changes: [
+        { ...sale, target: 'nowhere' },
+        { ...sale, target: 'isa' },
+        { ...sale, target: 'pay' },
+      ],
+    }, { ...income, id: 'pay' })
+    const changes = (store.items[0] as { changes: { target?: string }[] }).changes
+    expect(changes.map(c => c.target)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('keeps a sale that points at another investment', () => {
+    const store = loaded({ ...isa, changes: [sale] }, cash)
+    expect((store.items[0] as { changes: { target?: string }[] }).changes[0].target).toBe('cash')
+  })
+
+  it('removing a sale target moves its sales to cash and says so', () => {
+    const store = loaded({ ...isa, changes: [sale, { ...sale, date: '2028-06' }] }, cash)
+    store.removeItem(1)
+    expect((store.items[0] as { changes: { target?: string }[] }).changes.map(c => c.target))
+      .toEqual([undefined, undefined])
+    expect(store.notice).toContain('ISA cash')
+    expect(store.notice).toContain('2')
+  })
+
+  it('removing an item no sale points at gives no notice', () => {
+    const store = loaded({ ...isa, changes: [sale] }, cash, { ...income, id: 'pay' })
+    store.removeItem(2)
+    expect(store.notice).toBeNull()
+  })
+
+  it('sends the changes to the API, with the target as the item id', async () => {
+    const store = loaded({ ...isa, changes: [sale, stepDown] }, cash)
+    await store.runProjection()
+    const sent = vi.mocked(fetchProjection).mock.calls[0][0].items
+    expect(sent[0]).toMatchObject({ name: 'isa', changes: [sale, stepDown] })
+  })
+
+  it('shows names, not ids, when the API rejects a loop', async () => {
+    vi.mocked(fetchProjection).mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { data: { error: "Sales form a loop: isa -> cash -> isa" } },
+    })
+    const store = loaded({ ...isa, changes: [sale] }, cash)
+    await store.runProjection()
+    expect(store.error).toBe('Sales form a loop: ISA -> ISA cash -> ISA')
   })
 })
